@@ -8,10 +8,10 @@
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="logo-180.png">
   <meta name="theme-color" content="#3a49a4">
-  <link rel="stylesheet" href="style.css?v=20261201225738">
+  <link rel="stylesheet" href="style.css?v=20261202001500">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
-  <script src="i18n.js?v=20261201225738"></script>
+  <script src="i18n.js?v=20261202001500"></script>
 </head>
 <body>
   <header>
@@ -223,12 +223,31 @@
 
     <!-- Network map -->
     <section id="tab-map" class="tab hidden">
-      <div class="panel">
-        <div class="panel-head">
-          <h2>Network map <select id="map-site" style="margin-left:10px"></select></h2>
-          <span class="muted" id="map-hint"></span>
+      <div class="panel nb">
+        <div class="nb-sites" id="nb-sites"></div>
+        <div class="nb-toolbar hidden" id="nb-toolbar">
+          <div class="filter" id="nb-modes">
+            <button data-mode="move" class="active" title="Drag devices to arrange them. Click a device to open it.">✋ Move</button>
+            <button data-mode="connect" title="Click one device, then another, to connect them with the chosen cable">🔗 Connect</button>
+            <button data-mode="cut" title="Click a cable to cut it">✂️ Cut</button>
+            <button data-mode="repair" title="Click a cut cable to replace it">🔧 Replace cable</button>
+            <button data-mode="delete" title="Click a device or a cable to remove it">🗑️ Remove</button>
+          </div>
+          <div class="filter" id="nb-kinds">
+            <button data-kind="lan" class="active">🟦 LAN cable</button>
+            <button data-kind="fiber">💡 Fiber</button>
+            <button data-kind="power">⚡ Power cable</button>
+          </div>
+          <label class="nb-switch"><input type="checkbox" id="nb-powerview"> ⚡ Power view</label>
         </div>
-        <div id="map-box" class="map-box"></div>
+        <div class="nb-wrap">
+          <aside class="nb-palette hidden" id="nb-palette"></aside>
+          <div class="nb-canvas">
+            <div id="map-box" class="map-box"></div>
+            <div class="nb-hint" id="map-hint"></div>
+          </div>
+        </div>
+        <div class="legend nb-legend" id="nb-legend"></div>
       </div>
     </section>
 
@@ -483,10 +502,11 @@
     <span>Al-Nisour Monitor · Graduation project · Al-Nisour University</span>
   </footer>
 
-  <script src="icons.js?v=20261201225738"></script>
-  <script src="splash.js?v=20261201225738"></script>
-  <script src="app.js?v=20261201225738"></script>
-  <script src="features.js?v=20261201225738"></script>
-  <script src="tools.js?v=20261201225738"></script>
+  <script src="icons.js?v=20261202001500"></script>
+  <script src="splash.js?v=20261202001500"></script>
+  <script src="app.js?v=20261202001500"></script>
+  <script src="features.js?v=20261202001500"></script>
+  <script src="tools.js?v=20261202001500"></script>
+  <script src="netbuilder.js?v=20261202001500"></script>
 </body>
 </html>

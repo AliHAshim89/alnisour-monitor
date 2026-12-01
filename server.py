@@ -17,6 +17,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import alerts
+import builder
 import cloud
 import extras
 from auth import Auth
@@ -475,6 +476,17 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/api/map":
             db.save_map_positions(data.get("positions", {}))
             return self.send_json({"ok": True})
+        if url.path == "/api/builder":          # network builder on the map: devices, cables, cut / repair
+            cfg = monitor.load_config()
+            reply, detail = builder.handle(cfg, data)
+            if reply.get("ok"):
+                monitor.save_config(cfg)
+                monitor.config = cfg
+                x, y = data.get("x"), data.get("y")
+                if reply.get("device") and isinstance(x, (int, float)) and isinstance(y, (int, float)):
+                    db.save_map_positions({reply["device"]["id"]: [x, y]})     # where it was dropped
+                db.audit(user["username"], "network builder", detail)
+            return self.send_json(reply)
         if url.path == "/api/test-ntfy":
             nt = monitor.load_config().get("alerts", {}).get("ntfy", {})
             if not nt.get("topic"):

@@ -12,6 +12,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 import alerts
+import builder
 import collectors
 import extras
 import snmp
@@ -114,6 +115,7 @@ class Monitor:
         elif real:
             with ThreadPoolExecutor(max_workers=8) as pool:
                 results.update(zip([d["id"] for d in real], pool.map(collectors.poll_device, real)))
+        builder.apply(cfg, results, self.sim_ids)     # cut cables / power cables on the map
         self.save_history(demo, results, now)
         if demo == self.last_demo:
             self.power_events(devices, results, cfg, now)
@@ -137,6 +139,7 @@ class Monitor:
         self.schedule_speedtest(cfg, now)
         problems = self.find_problems(devices, results, cfg, demo)
         problems.update(self.extra_problems(cfg))
+        problems.update(builder.problems(cfg, SEVERITY))
         self.sync_problems(demo, problems, cfg, now)
         self.remind_unacknowledged(demo, cfg, now)
         self.weekly_report(cfg, now)
@@ -673,7 +676,7 @@ class Monitor:
             return "power"
         if key.endswith((":ping", ":camera")):
             return "device"
-        for part, cat in ((":fiber_cut:", "fiber_cut"), (":rx_high:", "fiber_high"), (":rx_low:", "fiber_low"),
+        for part, cat in ((":fiber_cut:", "fiber_cut"), (":cable_cut:", "cable_cut"), (":rx_high:", "fiber_high"), (":rx_low:", "fiber_low"),
                           (":speed:", "ports"),
                           (":opt_temp:", "temperature")):
             if part in key:
@@ -683,6 +686,8 @@ class Monitor:
     def wants(self, cfg, cat):
         if cat == "battery":
             cat = "power"
+        if cat == "cable_cut":
+            cat = "fiber_cut"
         defaults = {"device": True, "power": True, "fiber_cut": True, "fiber_high": True, "fiber_low": True,
                     "ports": False, "temperature": True, "services": True, "speed": True, "prediction": True,
                     "other": False}
@@ -703,7 +708,8 @@ class Monitor:
             return      # planned maintenance: no alerts
         # a whole site going dark (e.g. Erbil, Samarra) and the demo faults (fiber cut, overheat, failure) are always
         # pushed to the phone, even simulated / in demo mode, unless "simulated_site_alerts" is off in Settings
-        site_dark = (self.needs_ack(key) or (dev and dev["id"] in self.sim.faults) or key in self.forced_keys) and \
+        site_dark = (self.needs_ack(key) or (dev and dev["id"] in self.sim.faults) or key in self.forced_keys
+                     or ":cable_cut:" in key) and \
             cfg.get("alerts", {}).get("simulated_site_alerts", True)
         site_dark = site_dark or key.startswith(("svc:", "speed:"))    # websites and internet speed are always real
         if site_dark and duration is None:
@@ -722,6 +728,7 @@ class Monitor:
                      "power": "🚨 SITE DOWN · RUNNING ON BATTERY",
                      "battery": "🪫 BATTERY LOW",
                      "fiber_cut": "✂️ FIBER CUT",
+                     "cable_cut": "✂️ CABLE CUT",
                      "fiber_high": "🟡 Fiber RX too high",
                      "fiber_low": "🔴 Fiber RX too low",
                      "temperature": "🌡️ HIGH TEMPERATURE",
@@ -729,7 +736,7 @@ class Monitor:
                      "speed": "🐢 INTERNET SPEED",
                      "prediction": "🔮 FAULT PREDICTED"}.get(cat, "🔴 PROBLEM")
             msg = f"{title}\n{where}\n{text}\n🕒 {when}"
-            if cat in ("fiber_cut", "device"):
+            if cat in ("fiber_cut", "cable_cut", "device"):
                 priority = "urgent"
             if cat in ("power", "battery"):
                 b = self.battery(host)
@@ -747,6 +754,7 @@ class Monitor:
                      "power": "✅ Power is back",
                      "battery": "🔋 Battery OK",
                      "fiber_cut": "🟢 Fiber repaired · light is back",
+                     "cable_cut": "🟢 Cable replaced · link is back",
                      "temperature": "🟢 Temperature back to normal",
                      "services": "🟢 Website / service is back",
                      "speed": "🟢 Internet speed OK",
@@ -815,7 +823,8 @@ class Monitor:
                 "paused_by": cfg.get("paused_by"), "paused_at": cfg.get("paused_at"),
                 "show_sim_tag": cfg.get("show_sim_tag", True),
                 "last_poll": last_poll, "default_site": cfg.get("default_site", "Al-Nisour"),
-                "thresholds": cfg.get("thresholds", {}), "devices": devices}
+                "thresholds": cfg.get("thresholds", {}), "devices": devices,
+                "cables": builder.cables(cfg)}
 
     def sites(self):
         """Every site with its current power source and how long it has been like that."""
