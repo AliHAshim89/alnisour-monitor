@@ -237,13 +237,18 @@ async function renderFace() {
   faceState = st;
   $("face-toggle").textContent = st.enabled ? "⏹ Turn off" : `▶ Turn on (${st.source_setting === "rtsp" ? "IP camera" : "this PC's webcam"})`;
   $("face-toggle").classList.toggle("secondary", !!st.enabled);
-  if (!st.known.length && !enrollAutoOpened && !st.enabled) {      // nobody saved yet: show the 3 steps
+  if (!st.known.length && !enrollAutoOpened && !st.enabled && !st.cloud) {      // nobody saved yet: show the 3 steps
     enrollAutoOpened = true;
     $("enroll-box").classList.remove("hidden");
     loadKnownFaces();
   }
-  $("face-status").innerHTML = st.missing.length
-    ? `<span class="warn">Not installed yet: ${esc(st.missing.join("; "))}</span>`
+  const cloudOnly = st.cloud;
+  ["face-toggle", "face-setup"].forEach((id) => $(id).classList.toggle("hidden", cloudOnly));
+  if (cloudOnly) $("enroll-box").classList.add("hidden");
+  $("face-status").innerHTML = cloudOnly
+    ? `<div class="face-note">${ICON("cam", 20)}<div><b>${t("Face recognition works on the PC next to the camera")}</b><br>${t("Open the program on that PC to add the team faces and turn the alert on. Unknown-person alerts still reach your phone and this page.")}</div></div>`
+    : st.missing.length
+    ? `<span class="warn">${t("Face recognition is not set up on this computer yet.")}</span>`
     : !st.running ? `<span class="muted">${st.error ? "⚠️ " + esc(st.error) : "Off — add the team faces first, then press Turn on"}</span>`
     : `<span class="up">● Watching ${esc(st.source)}</span> · ${st.faces_now} face(s) now · ${st.known.length} team member(s) saved`
       + (st.alert_active ? ' · <span class="down">🚨 Unknown person seen in the last 2 minutes</span>' : "");
@@ -278,9 +283,9 @@ async function enrollImage(dataUrl) {
       body: JSON.stringify({ name: $("enroll-name").value, consent: $("enroll-consent").checked, image: dataUrl || "" }) })
       .then((r) => r.status === 403 ? { ok: false, error: "Only the admin can add faces" } : r.json());
     msg.innerHTML = res.ok ? `<span class="up">✓ ${esc(res.message)}. Take another one (3–5 in total).</span>`
-                           : `<span class="down">✗ ${esc(res.error)}</span>`;
+                           : `<span class="down">✗ ${esc(/not installed/i.test(res.error || "") ? t("Face recognition is not set up on this computer yet.") : res.error)}</span>`;
     const shot = res.preview || dataUrl;
-    if (shot && !enrollStream) { $("enroll-preview").src = shot; $("enroll-preview").classList.remove("hidden"); }
+    if (shot && !enrollStream) { $("enroll-preview").src = shot; $("enroll-preview").classList.remove("hidden"); $("enroll-empty").classList.add("hidden"); }
   } catch (e) {
     msg.innerHTML = '<span class="down">✗ Cannot reach the program. Is it still running?</span>';
   }
@@ -302,6 +307,7 @@ $("enroll-cam").addEventListener("click", async () => {
     $("enroll-video").srcObject = enrollStream;
     $("enroll-video").classList.remove("hidden");
     $("enroll-preview").classList.add("hidden");
+    $("enroll-empty").classList.add("hidden");
   } catch (e) {
     $("enroll-msg").innerHTML = `<span class="down">Cannot open the camera (${esc(e.message)}). If the alert is using the webcam, turn it off first.</span>`;
   }
@@ -360,7 +366,10 @@ $("face-toggle").addEventListener("click", () => {
 $("face-setup").addEventListener("click", () => {
   $("enroll-box").classList.toggle("hidden");
   loadKnownFaces();
-  if (!$("enroll-box").classList.contains("hidden")) $("enroll-name").focus();
+  if (!$("enroll-box").classList.contains("hidden")) {
+    $("enroll-name").focus();
+    if (!faceState.running && window.isSecureContext) $("enroll-cam").click();    // show the live picture right away
+  }
 });
 
 // ---------- Device page: Ping / Reboot (admin) ----------

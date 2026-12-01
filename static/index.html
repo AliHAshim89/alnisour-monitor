@@ -8,10 +8,10 @@
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="logo-180.png">
   <meta name="theme-color" content="#3a49a4">
-  <link rel="stylesheet" href="style.css?v=20261201224555">
+  <link rel="stylesheet" href="style.css?v=20261201225738">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
-  <script src="i18n.js?v=20261201224555"></script>
+  <script src="i18n.js?v=20261201225738"></script>
 </head>
 <body>
   <header>
@@ -177,14 +177,18 @@
             <li>Write the name and tick the agreement:
               <div class="add-row"><input type="text" id="enroll-name" placeholder="Person's name, e.g. Ali">
                 <label><input type="checkbox" id="enroll-consent"> This person agrees to save their face</label></div></li>
-            <li>Sit in front of this PC's camera and press <button class="btn" id="enroll-snap">📸 Take photo</button>
-              — 3 to 5 times (front, a little left, a little right).
+            <li><span>Look at the camera and press the 📸 button inside the picture</span>
+              <span>— 3 to 5 times (front, a little left, a little right).</span>
               <div class="muted small-text" style="margin-top:4px">Optional: <button class="link-btn" id="enroll-cam">see the camera preview</button>
                 · <label class="link-btn">upload a photo instead<input type="file" id="enroll-file" accept="image/*" hidden></label></div></li>
           </ol>
           <div class="enroll-result">
-            <video id="enroll-video" class="hidden" autoplay playsinline muted></video>
-            <img id="enroll-preview" class="hidden" alt="">
+            <div class="enroll-frame">
+              <video id="enroll-video" class="hidden" autoplay playsinline muted></video>
+              <img id="enroll-preview" class="hidden" alt="">
+              <span class="enroll-empty" id="enroll-empty">The camera picture appears here</span>
+              <button class="snap-btn" id="enroll-snap" title="Take photo"><span class="snap-ring"></span><span>Take photo</span></button>
+            </div>
             <div id="enroll-msg"></div>
           </div>
           <h3 style="margin-top:12px">Saved faces</h3>
@@ -478,10 +482,10 @@
     <span>Al-Nisour Monitor · Graduation project · Al-Nisour University</span>
   </footer>
 
-  <script src="icons.js?v=20261201224555"></script>
-  <script src="splash.js?v=20261201224555"></script>
-  <script src="app.js?v=20261201224555"></script>
-  <script src="features.js?v=20261201224555"></script>
-  <script src="tools.js?v=20261201224555"></script>
+  <script src="icons.js?v=20261201225738"></script>
+  <script src="splash.js?v=20261201225738"></script>
+  <script src="app.js?v=20261201225738"></script>
+  <script src="features.js?v=20261201225738"></script>
+  <script src="tools.js?v=20261201225738"></script>
 </body>
 </html>

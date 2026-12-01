@@ -258,4 +258,6 @@ class FaceWatcher:
         fc = self.get_config().get("face_alert", {})
         return dict(self.state, missing=self.missing(), known=self.known_list(),
                     enabled=bool(fc.get("enabled")), source_setting=fc.get("source", "webcam"),
-                    alert_active=time.time() - self.last_unknown < 120)
+                    alert_active=time.time() - self.last_unknown < 120,
+                    # the website copy has no camera next to it: faces are added and watched on the PC
+                    cloud=os.environ.get("NETMONITOR_ROLE") == "server")

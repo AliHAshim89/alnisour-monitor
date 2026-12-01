@@ -740,3 +740,22 @@ td input[type=text], td input[type=password], td select { min-width: 130px; marg
 .search-hint b { color: var(--accent); }
 .search-item.ask { color: var(--accent); }
 .search-item svg { flex: none; color: var(--accent); }
+
+/* add-a-face: the take-photo button sits inside the picture */
+.enroll-frame { position: relative; width: min(480px, 100%); aspect-ratio: 4 / 3; border-radius: 18px; overflow: hidden;
+                background: #0A0A17; border: 1px solid var(--border); display: grid; place-items: center; margin-bottom: 10px; }
+.enroll-frame video, .enroll-frame img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.enroll-empty { color: var(--muted); font-size: 13px; padding: 0 20px 60px; text-align: center; }
+.snap-btn { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px;
+            padding: 8px 18px 8px 8px; border-radius: 40px; border: none; cursor: pointer; font: 600 14px "Manrope", "IBM Plex Sans Arabic", sans-serif;
+            color: #fff; background: rgba(10, 10, 23, .55); backdrop-filter: blur(8px); box-shadow: 0 8px 24px rgba(0, 0, 0, .35); }
+.snap-ring { width: 40px; height: 40px; border-radius: 50%; background: #fff; box-shadow: inset 0 0 0 3px #fff, inset 0 0 0 6px var(--accent); transition: transform .15s; }
+.snap-btn:hover .snap-ring { transform: scale(1.06); }
+.snap-btn:active .snap-ring { transform: scale(.92); }
+.snap-btn:disabled { opacity: .6; cursor: wait; }
+[dir=rtl] .snap-btn { padding: 8px 8px 8px 18px; }
+.face-note { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border-radius: 14px; color: var(--text);
+             background: color-mix(in srgb, var(--accent) 10%, var(--panel)); border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border)); }
+.face-note svg { color: var(--accent); flex: none; margin-top: 2px; }.enroll-frame #enroll-preview { max-width: none; border: none; border-radius: 0; }
+.enroll .enroll-frame video { max-width: none; margin: 0; }
+.enroll { border-radius: 18px; padding: 16px 20px; }
