@@ -297,10 +297,19 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({"ok": True})
         if url.path == "/api/assistant":           # {"message", "history": [{"role", "text"}]} -> {"reply"}
             return self.send_json(self.assistant(data))
+        if url.path == "/api/speedtest/save":       # a test measured on the viewer's own device and network
+            t = extras.SpeedTester.from_client(data, "android" if data.get("source") == "android" else "browser")
+            if not t:
+                return self.send_json({"ok": False, "error": "unknown kind"}, 400)
+            db.add_speedtest(t)
+            return self.send_json({"ok": True})
         if url.path == "/api/speedtest/run":
             kind = data.get("kind", "all")
             if kind not in ("all", *extras.SPEED_TARGETS):
                 return self.send_json({"ok": False, "error": "unknown kind"})
+            if cloud.ROLE == "server":    # on the website a server test would measure the data centre, not your network
+                return self.send_json({"ok": False, "started": False,
+                                       "error": "On the website the test runs on your own device: update the app or use the browser"})
             started = monitor.speed.run_async(kind)
             return self.send_json({"ok": True, "started": started})
         if url.path == "/api/ack":                 # any logged-in user may acknowledge

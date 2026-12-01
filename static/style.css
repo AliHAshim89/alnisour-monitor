@@ -179,6 +179,8 @@ select { background: var(--bg); color: var(--text); border: 1px solid var(--bord
 @keyframes pulse { 50% { box-shadow: 0 0 0 3px rgba(228, 89, 89, .35); } }
 
 /* speed test */
+.speed-net { margin-bottom: 14px; padding: 12px 14px; }
+.speed-net #speed-net { font-size: 15px; margin-bottom: 4px; }
 .speed-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
 .speed-card { background: var(--panel); border: 1px solid var(--border); border-top: 5px solid; border-radius: 6px; padding: 14px; }
 .speed-card.bad { border-color: var(--down); }

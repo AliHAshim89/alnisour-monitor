@@ -244,14 +244,15 @@
     <!-- Speed test -->
     <section id="tab-speedtest" class="tab hidden">
       <div class="site-actions">
-        <button class="btn" data-speed-run="all">🚀 Run all tests now</button>
+        <button class="btn" id="speed-run-all" data-speed-run="all">🚀 Run all tests now</button>
         <span id="speed-running"></span>
-        <span class="muted">Tests run automatically every hour from this PC's internet.</span>
       </div>
+      <div class="panel speed-net"><div id="speed-net"></div>
+        <div class="muted small-text">The test runs on the device you are using now, so it measures its own Wi-Fi or mobile data.</div></div>
       <div id="speed-cards" class="speed-cards"></div>
       <div class="panel" style="margin-top:18px"><h2>Download speed history</h2><div id="speed-chart" class="chart-box"></div></div>
       <div class="panel"><h2>Recent tests</h2>
-        <table><thead><tr><th>Time</th><th>Test</th><th>Download Mbps</th><th>Upload Mbps</th><th>Ping ms</th><th>Result</th></tr></thead>
+        <table><thead><tr><th>Time</th><th>Test</th><th>Download Mbps</th><th>Upload Mbps</th><th>Ping ms</th><th>Measured from</th><th>Result</th></tr></thead>
         <tbody id="speed-body"></tbody></table></div>
     </section>
 

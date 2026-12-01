@@ -5,26 +5,165 @@
 
 const SPEED_KINDS = { general: "🌍 General internet", youtube: "▶️ YouTube", facebook: "📘 Facebook", instagram: "📸 Instagram" };
 const SPEED_COLORS = { general: "#6b7ce0", youtube: "#e45959", facebook: "#4f9bd9", instagram: "#c38bff" };
+const SPEED_SOURCES = { browser: "🌐 Browser", android: "📱 App", server: "🖥️ Monitor PC" };
 let speedData = null, speedFetched = 0;
 
-async function renderSpeedtest(force) {
-  if (!force && speedData && Date.now() - speedFetched < 10000 && $("speed-cards").innerHTML) return;
-  speedFetched = Date.now();
-  speedData = await fetch("/api/speedtest?limit=300").then((r) => r.json());
-  const L = speedData.latest || {};
-  $("speed-running").innerHTML = speedData.running ? '<span class="warn">⏳ Test running… (about 30 seconds)</span>' : "";
+// The tests run here in the browser, so they measure the Wi-Fi / mobile data of the device you are looking with
+// (on the website a test on the server would only measure the data centre). Every address below answers
+// browsers from any site (CORS), and they are the real servers of each service.
+const YT_IDS = ["aqz-KE-bpKQ", "9bZkp7q19f0", "RgKAFK5djSk", "OPf0YbXqDm0", "kJQP7kiw5Fk", "dQw4w9WgXcQ"];
+const SPEED_CDN = {
+  general: { ping: "https://speed.cloudflare.com/__down?bytes=0",
+             files: ["https://speed.cloudflare.com/__down?bytes=25000000"], up: "https://speed.cloudflare.com/__up",
+             seconds: 8, maxMB: 150 },
+  youtube: { ping: "https://i.ytimg.com/vi/aqz-KE-bpKQ/default.jpg",
+             files: YT_IDS.map((id) => `https://i.ytimg.com/vi/${id}/maxresdefault.jpg`), seconds: 6, maxMB: 60, streams: 8 },
+  facebook: { ping: "https://static.xx.fbcdn.net/rsrc.php/v4/yD/r/R0fBIMurK8v.png",
+              files: ["https://static.xx.fbcdn.net/rsrc.php/v4/yD/r/R0fBIMurK8v.png"], seconds: 6, maxMB: 60 },
+  instagram: { ping: "https://static.cdninstagram.com/rsrc.php/v4/yD/r/R0fBIMurK8v.png",
+               files: ["https://static.cdninstagram.com/rsrc.php/v4/yD/r/R0fBIMurK8v.png",
+                       "https://static.cdninstagram.com/rsrc.php/v4/ym/r/vO5wV-aroEg.js"], seconds: 6, maxMB: 60 },
+};
+// a new address each time makes Cloudflare send fresh data; the other services must NOT get one, or their
+// nearby servers (CDN) would not have it and fetch it from far away (the browser cache is skipped with no-store)
+const bust = (url) => url.includes("cloudflare") ? url + (url.includes("?") ? "&" : "?") + "nm=" + Math.random().toString(36).slice(2) : url;
+let speedLive = {}, speedBusy = false, speedNet = null, speedNetAsk = null;
+
+async function speedPing(url) {
+  // best of 6 small requests on an open connection (the first one also opens it, so it is not counted).
+  // The time the server itself spent (Cloudflare reports it) is taken off, so what is left is the network.
+  let best = null;
+  performance.clearResourceTimings();      // room for the new timings (the list is full after a download)
+  for (let i = 0; i < 6; i++) {
+    const u = bust(url), start = performance.now();
+    const r = await fetch(u, { method: "HEAD", cache: "no-store" });
+    let ms = performance.now() - start;
+    const e = performance.getEntriesByName(u).pop();
+    if (e && e.responseStart > 0) ms = e.responseStart - e.requestStart;
+    const server = [...(r.headers.get("server-timing") || "").matchAll(/cfSpeed\w+;dur=([\d.]+)/g)].reduce((s, m) => s + +m[1], 0);
+    if (i > 0) best = Math.min(best ?? Infinity, Math.max(ms - server, 1));
+  }
+  return Math.round(best * 10) / 10;
+}
+
+async function speedDownload(cdn, onRate) {
+  // 4 downloads at once (8 for YouTube's small pictures) for a few seconds; counts the bytes as they arrive
+  let bytes = 0, first = null, n = 0;
+  const end = performance.now() + cdn.seconds * 1000, cap = cdn.maxMB * 1e6;
+  const rate = () => first && performance.now() > first ? bytes * 8 / ((performance.now() - first) / 1000) / 1e6 : 0;
+  const ctl = new AbortController();
+  const worker = async () => {
+    while (performance.now() < end && bytes < cap) {
+      const r = await fetch(bust(cdn.files[n++ % cdn.files.length]), { cache: "no-store", signal: ctl.signal });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const reader = r.body.getReader();
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        first = first || performance.now();
+        bytes += value.length;
+        onRate(rate());
+        if (performance.now() > end || bytes >= cap) { ctl.abort(); break; }
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: cdn.streams || 4 }, () => worker().catch((e) => { if (e.name !== "AbortError") throw e; })));
+  return Math.round(rate() * 100) / 100;
+}
+
+async function speedUpload(url, onRate) {
+  const chunk = new Blob([crypto.getRandomValues(new Uint8Array(65536))].concat(Array(15).fill(new Uint8Array(65536))));  // 1 MB
+  let bytes = 0;
+  const start = performance.now(), end = start + 6000;
+  const worker = async () => {
+    while (performance.now() < end && bytes < 40e6) {
+      await fetch(bust(url), { method: "POST", body: chunk, cache: "no-store" });
+      bytes += chunk.size;
+      onRate(bytes * 8 / ((performance.now() - start) / 1000) / 1e6);
+    }
+  };
+  await Promise.all([0, 1, 2].map(worker));
+  return Math.round(bytes * 8 / ((performance.now() - start) / 1000) / 1e6 * 100) / 100;
+}
+
+async function speedNetwork() {
+  // which internet company / city this device is on (asked from Cloudflare, ipwho.is if that fails)
+  const kind = navigator.connection && navigator.connection.type;
+  const how = kind === "wifi" ? "📶 Wi-Fi" : kind === "cellular" ? "📱 Mobile data" : kind === "ethernet" ? "🔌 Cable" : "";
+  try {
+    const m = await fetch("https://speed.cloudflare.com/meta", { cache: "no-store" }).then((r) => r.json());
+    return { isp: m.asOrganization, city: m.city, ip: m.clientIp, how };
+  } catch (e) {}
+  try {
+    const m = await fetch("https://ipwho.is/").then((r) => r.json());
+    return { isp: m.connection && (m.connection.isp || m.connection.org), city: m.city, ip: m.ip, how };
+  } catch (e) {}
+  return { how };
+}
+
+async function runSpeedKind(kind) {
+  const cdn = SPEED_CDN[kind];
+  await speedNetAsk;
+  const net = speedNet || {};
+  const t = { kind, ok: false, down_mbps: null, up_mbps: null, ping_ms: null, error: null,
+              network: [net.isp, net.city].filter(Boolean).join(" · ") };
+  const live = speedLive[kind] = { step: "Ping…" };
+  const show = () => drawSpeedCards();
+  try {
+    show();
+    t.ping_ms = await speedPing(cdn.ping);
+    live.ping = t.ping_ms; live.step = "Download…"; show();
+    t.down_mbps = await speedDownload(cdn, (v) => { live.rate = v; show(); });
+    live.down = t.down_mbps;
+    if (cdn.up) {
+      live.step = "Upload…"; live.rate = 0; show();
+      t.up_mbps = await speedUpload(cdn.up, (v) => { live.rate = v; show(); });
+    }
+    t.ok = true;
+  } catch (e) {
+    t.error = navigator.onLine === false ? "No internet on this device" : `Could not reach ${new URL(cdn.ping).host}`;
+  }
+  delete speedLive[kind];
+  await fetch("/api/speedtest/save", { method: "POST", headers: { "Content-Type": "application/json" },
+                                       body: JSON.stringify(t) }).catch(() => {});
+}
+
+function drawSpeedNet() {
+  const n = speedNet;
+  $("speed-net").innerHTML = !n ? '<span class="muted">Finding your network…</span>'
+    : `<b>Your network:</b> ${esc(n.how || "")} ${esc(n.isp || "Unknown")}${n.city ? " · " + esc(n.city) : ""}`
+      + `${n.ip ? ` <span class="muted">· IP ${esc(n.ip)}</span>` : ""}`;
+}
+
+function drawSpeedCards() {
+  const L = (speedData && speedData.latest) || {};
+  $("speed-running").innerHTML = speedBusy ? '<span class="warn">⏳ Testing this device\'s internet… keep this page open</span>' : "";
   $("speed-cards").innerHTML = Object.entries(SPEED_KINDS).map(([k, label]) => {
-    const t = L[k];
+    const t = L[k], live = speedLive[k];
     const val = (v, unit) => v == null ? "-" : `${v}<small> ${unit}</small>`;
-    return `<div class="speed-card ${t && !t.ok ? "bad" : ""}" style="border-top-color:${SPEED_COLORS[k]}">
-      <div class="speed-head"><b>${label}</b><button class="btn secondary small" data-speed-run="${k}">Run now</button></div>
-      ${t ? (t.ok ? `
+    const body = live ? `
+        <div class="speed-big">${live.rate != null ? val(live.rate.toFixed(1), "Mbps") : "…"}</div><div class="warn">${live.step}</div>
+        <div class="speed-row">${live.ping != null ? `<span>Ping <b>${val(live.ping, "ms")}</b></span>` : ""}${
+          live.down != null ? `<span>Download <b>${val(live.down, "Mbps")}</b></span>` : ""}</div>`
+      : t ? (t.ok ? `
         <div class="speed-big">${val(t.down_mbps, "Mbps")}</div><div class="muted">Download</div>
         <div class="speed-row"><span>Ping <b>${val(t.ping_ms, "ms")}</b></span>${t.up_mbps != null ? `<span>Upload <b>${val(t.up_mbps, "Mbps")}</b></span>` : ""}</div>`
         : `<div class="down" style="margin:10px 0">Failed: ${esc(t.error)}</div>`)
-        + `<div class="muted small-text">${fmtTime(t.clock)}</div>` : '<div class="empty">Not tested yet</div>'}
+        + `<div class="muted small-text">${fmtTime(t.clock)}${t.network ? " · " + esc(t.network) : ""}</div>` : '<div class="empty">Not tested yet</div>';
+    return `<div class="speed-card ${t && !t.ok && !live ? "bad" : ""}" style="border-top-color:${SPEED_COLORS[k]}">
+      <div class="speed-head"><b>${label}</b><button class="btn secondary small" data-speed-run="${k}" ${speedBusy ? "disabled" : ""}>Run now</button></div>
+      ${body}
     </div>`;
   }).join("");
+  $("speed-run-all").disabled = speedBusy;
+}
+
+async function renderSpeedtest(force) {
+  if (!speedNetAsk) { drawSpeedNet(); speedNetAsk = speedNetwork().then((n) => { speedNet = n; drawSpeedNet(); }); }
+  if (!force && speedData && Date.now() - speedFetched < 10000 && $("speed-cards").innerHTML) return;
+  speedFetched = Date.now();
+  speedData = await fetch("/api/speedtest?limit=300").then((r) => r.json());
+  drawSpeedCards();
   const hist = (speedData.history || []).slice().reverse();
   const to = Date.now() / 1000, from = Math.min(to - 6 * 3600, ...hist.map((t) => t.clock));
   lineChart($("speed-chart"), Object.keys(SPEED_KINDS).map((k) => ({
@@ -33,19 +172,25 @@ async function renderSpeedtest(force) {
     { from, to, fmtY: (v) => v + " Mbps", min: 0, legend: true, height: 260 });
   $("speed-body").innerHTML = (speedData.history || []).slice(0, 40).map((t) => `<tr><td>${fmtTime(t.clock)}</td>
     <td>${SPEED_KINDS[t.kind] || esc(t.kind)}</td><td>${t.down_mbps ?? "-"}</td><td>${t.up_mbps ?? "-"}</td><td>${t.ping_ms ?? "-"}</td>
+    <td class="wrap">${SPEED_SOURCES[t.source || "server"] || ""} ${esc(t.network || "")}</td>
     <td>${t.ok ? '<span class="up">OK</span>' : `<span class="down">${esc(t.error)}</span>`}</td></tr>`).join("")
-    || '<tr><td colspan="6" class="empty">No tests yet</td></tr>';
+    || '<tr><td colspan="7" class="empty">No tests yet</td></tr>';
 }
 document.addEventListener("click", async (e) => {
   const b = e.target.closest("[data-speed-run]");
   if (!b) return;
-  await fetch("/api/speedtest/run", { method: "POST", headers: { "Content-Type": "application/json" },
-                                      body: JSON.stringify({ kind: b.dataset.speedRun }) });
-  renderSpeedtest(true);
-  const poll = setInterval(async () => {
+  if (speedBusy) return;
+  speedBusy = true;
+  try {
+    for (const k of b.dataset.speedRun === "all" ? Object.keys(SPEED_KINDS) : [b.dataset.speedRun]) {
+      await runSpeedKind(k);
+      await renderSpeedtest(true);
+    }
+  } finally {
+    speedBusy = false;
+    speedLive = {};
     await renderSpeedtest(true);
-    if (!speedData.running) clearInterval(poll);
-  }, 4000);
+  }
 });
 
 // ---------- Websites & services ----------

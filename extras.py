@@ -100,6 +100,18 @@ class SpeedTester:
             self.running = False
 
     @staticmethod
+    def from_client(data, source):
+        """A test measured in the viewer's browser or phone (on its own Wi-Fi / mobile data), checked before saving."""
+        kind = data.get("kind")
+        if kind not in SPEED_TARGETS:
+            return None
+        num = lambda v: round(float(v), 2) if isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v < 100000 else None
+        ok = bool(data.get("ok"))
+        return {"kind": kind, "clock": time.time(), "down_mbps": num(data.get("down_mbps")), "up_mbps": num(data.get("up_mbps")),
+                "ping_ms": num(data.get("ping_ms")), "ok": ok, "error": None if ok else str(data.get("error") or "failed")[:200],
+                "network": str(data.get("network") or "")[:120] or None, "source": source}
+
+    @staticmethod
     def test(kind):
         host, down_url, up_url = SPEED_TARGETS[kind]
         t = {"kind": kind, "clock": time.time(), "down_mbps": None, "up_mbps": None, "ping_ms": None,

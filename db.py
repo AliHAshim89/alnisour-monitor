@@ -65,7 +65,9 @@ class Database:
                     up_mbps   REAL,
                     ping_ms   REAL,
                     ok        INTEGER NOT NULL,
-                    error     TEXT
+                    error     TEXT,
+                    network   TEXT,
+                    source    TEXT
                 );
                 CREATE TABLE IF NOT EXISTS face_events (
                     clock   REAL NOT NULL,
@@ -91,6 +93,10 @@ class Database:
             if "ack_by" not in cols:      # added later: who acknowledged a problem, and when
                 self.conn.execute("ALTER TABLE problems ADD COLUMN ack_by TEXT")
                 self.conn.execute("ALTER TABLE problems ADD COLUMN ack_clock REAL")
+            cols = [r[1] for r in self.conn.execute("PRAGMA table_info(speedtests)")]
+            if "network" not in cols:     # added later: tests run in the viewer's browser / phone, on its own network
+                self.conn.execute("ALTER TABLE speedtests ADD COLUMN network TEXT")    # ISP · city
+                self.conn.execute("ALTER TABLE speedtests ADD COLUMN source TEXT")     # server, browser, android
 
     # ----- small saved values (battery levels, secrets) -----
 
@@ -218,8 +224,10 @@ class Database:
 
     def add_speedtest(self, t):
         with self.lock, self.conn:
-            self.conn.execute("INSERT INTO speedtests VALUES (?,?,?,?,?,?,?)",
-                              (t["kind"], t["clock"], t["down_mbps"], t["up_mbps"], t["ping_ms"], int(t["ok"]), t["error"]))
+            self.conn.execute("INSERT INTO speedtests (kind, clock, down_mbps, up_mbps, ping_ms, ok, error, network, source) "
+                              "VALUES (?,?,?,?,?,?,?,?,?)",
+                              (t["kind"], t["clock"], t["down_mbps"], t["up_mbps"], t["ping_ms"], int(t["ok"]), t["error"],
+                               t.get("network"), t.get("source", "server")))
 
     def speedtests(self, limit=100):
         with self.lock:

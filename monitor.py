@@ -178,8 +178,8 @@ class Monitor:
 
     def schedule_speedtest(self, cfg, now):
         st = cfg.get("speedtest", {})
-        if not st.get("enabled", True):
-            return
+        if not st.get("enabled", True) or os.environ.get("NETMONITOR_ROLE") == "server":
+            return      # on the website it would only measure the data centre; viewers' devices run the tests there
         last = max((t["clock"] for t in self.db.latest_speedtests().values()), default=0)
         if now - last >= st.get("every_minutes", 60) * 60:
             self.speed.run_async("all")
