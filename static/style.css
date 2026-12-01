@@ -866,3 +866,4 @@ td input[type=text], td input[type=password], td select { min-width: 130px; marg
   .nb-item { flex: none; }
   .nb-item small { display: none; }
 }.cable.s-idle .cable-line { stroke: var(--muted); opacity: .45; stroke-dasharray: 2 6; }
+.engine-ic { fill: var(--orange); vertical-align: -0.15em; }

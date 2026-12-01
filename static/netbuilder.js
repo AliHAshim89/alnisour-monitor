@@ -1,12 +1,15 @@
 // Network map + builder: every site with its devices, drag devices from the palette, connect them with
 // LAN / fiber / power cables, cut a cable with the scissors and replace it. Saved on the server (POST /api/builder).
 
-const ICONS = { mikrotik: "🛜", cisco: "🔀", switch: "🔀", power: "⚡", generator: "⛽", camera: "📷", server: "🖥️",
+// generator = an engine (drawn, there is no engine emoji); path: Material Design Icons "engine" (Apache 2.0)
+const ENGINE_PATH = "M7,4V6H10V8H7L5,10V13H3V10H1V18H3V15H5V18H8L10,20H18V16H20V19H23V9H20V12H18V8H12V6H15V4H7Z";
+const ENGINE = `<svg class="engine-ic" viewBox="0 0 24 24" width="1.1em" height="1.1em" aria-hidden="true"><path d="${ENGINE_PATH}"/></svg>`;
+const ICONS = { mikrotik: "🛜", cisco: "🔀", switch: "🔀", power: "⚡", generator: ENGINE, camera: "📷", server: "🖥️",
                 tower: "📡", ap: "📶", ups: "🔋", internet: "🌐" };
 const PALETTE = [
   ["cisco", "🔀", "Cisco Switch"], ["switch", "🔀", "Switch"], ["mikrotik", "🛜", "MikroTik Router"],
   ["tower", "📡", "Tower"], ["ap", "📶", "Access Point"], ["server", "🖥️", "Server"], ["camera", "📷", "IP Camera"],
-  ["power_national", "⚡", "Main Power Sensor"], ["power_generator", "⛽", "Generator Sensor"], ["ups", "🔋", "UPS"],
+  ["power_national", "⚡", "Main Power Sensor"], ["power_generator", ENGINE, "Generator Sensor"], ["ups", "🔋", "UPS"],
 ];
 const TEMPLATES = [
   ["tower_site", "📡", "Tower site", "Tower + switch + router + power sensors, already cabled"],
@@ -194,7 +197,11 @@ async function renderMap() {
                         transform: `translate(${x},${y})`, "data-id": id });
     g.append(el("title", {}, title || name));
     g.append(el("circle", { r: 34, class: "node-halo" }), el("circle", { r: 28, class: "node-body" }));
-    g.append(el("text", { y: 9, "text-anchor": "middle", class: "node-icon" }, icon));
+    if (icon === ENGINE) {          // the generator: an engine drawing instead of an emoji
+      const ic = el("svg", { x: -15, y: -15, width: 30, height: 30, viewBox: "0 0 24 24", class: "engine-ic" });
+      ic.append(el("path", { d: ENGINE_PATH }));
+      g.append(ic);
+    } else g.append(el("text", { y: 9, "text-anchor": "middle", class: "node-icon" }, icon));
     g.append(el("text", { y: 50, "text-anchor": "middle", class: "node-name" }, name));
     if (sub) g.append(el("text", { y: 66, "text-anchor": "middle", class: "node-sub" }, sub));
     svg.append(g);
@@ -206,7 +213,7 @@ async function renderMap() {
     if (counts[pw] != null && d.type !== "power") counts[pw]++;
     const standby = d.reachable === false && d.power_source === "generator" && devs.some((o) => o.power_source === "national" && o.reachable);
     const state = d.reachable == null || standby ? "unknown" : d.reachable ? "up" : "down";
-    const sub = nb.powerView ? t({ mains: "⚡ Main power", gen: "⛽ Generator", battery: "🔋 Battery", off: "⛔ No power",
+    const sub = nb.powerView ? t({ mains: "⚡ Main power", gen: "Generator", battery: "🔋 Battery", off: "⛔ No power",
                                      unknown: "" }[pw])
       : d.ip + (standby ? " · " + t("standby") : "") + (d.fault ? " · ⚠" : "");
     node(d.id, d.name, sub, state, iconOf(d), pw,
@@ -265,7 +272,7 @@ function drawOverview(sites) {
       list.some((o) => o.power_source === "national" && o.reachable)));
     const cut = (status.cables || []).filter((c) => c.cut && list.some((d) => d.id === c.a)).length;
     const nat = list.some((d) => d.power_source === "national" && d.reachable), gen = list.some((d) => d.power_source === "generator" && d.reachable);
-    const power = nat ? "⚡ " + t("Main power") : gen ? "⛽ " + t("Generator") : list.some((d) => d.type === "power") ? "🔋 " + t("Battery") : "";
+    const power = nat ? "⚡ " + t("Main power") : gen ? ENGINE + " " + t("Generator") : list.some((d) => d.type === "power") ? "🔋 " + t("Battery") : "";
     return `<div class="nb-site-card ${down.length || cut ? "bad" : "good"}" data-site="${esc(s)}">
       <div class="nb-site-head"><b>📍 ${esc(siteName(s))}</b><span>${power}</span></div>
       <div class="nb-site-devs">${list.map((d) => `<span class="nb-mini ${down.includes(d) ? "down" : d.reachable ? "up" : "unk"}"
