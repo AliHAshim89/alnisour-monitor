@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Daily report · Al-Nisour Monitor</title>
+  <link rel="icon" type="image/png" href="logo-64.png">
+  <script src="i18n.js?v=20261201193615"></script>
+  <style>
+    :root { --brand: #3a49a4; --text: #1d2130; --muted: #6b7180; --border: #dcdfe6; --bg: #eef0f5;
+            --sev-1: #7499ff; --sev-2: #ffc859; --sev-3: #ffa059; --sev-4: #e97659; --sev-5: #e45959; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 "Segoe UI", Tahoma, Arial, sans-serif; }
+    .toolbar { display: flex; gap: 10px; align-items: center; justify-content: center; padding: 12px 16px; flex-wrap: wrap; }
+    .toolbar input, .toolbar button { font: inherit; padding: 7px 12px; border-radius: 4px; border: 1px solid var(--border); }
+    .toolbar button { background: var(--brand); color: #fff; border: none; cursor: pointer; }
+    .toolbar .note { color: var(--muted); font-size: 12px; }
+    .page { background: #fff; max-width: 900px; margin: 0 auto 30px; padding: 34px 40px; box-shadow: 0 2px 12px rgba(0,0,0,.08); }
+    .head { display: flex; align-items: center; gap: 18px; border-bottom: 3px solid var(--brand); padding-bottom: 16px; }
+    .head img { width: 78px; height: 78px; border-radius: 50%; }
+    .head h1 { margin: 0; font-size: 22px; color: var(--brand); }
+    .head .meta { margin-left: auto; text-align: right; color: var(--muted); font-size: 13px; }
+    h2 { font-size: 16px; color: var(--brand); margin: 26px 0 10px; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
+    .card { border: 1px solid var(--border); border-top: 4px solid var(--border); border-radius: 4px; padding: 10px 12px; }
+    .card .n { font-size: 24px; font-weight: 700; }
+    .card .l { color: var(--muted); font-size: 11px; text-transform: uppercase; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th { text-align: left; color: var(--muted); font-size: 11px; text-transform: uppercase; border-bottom: 2px solid var(--border); padding: 6px; }
+    td { border-bottom: 1px solid var(--border); padding: 6px; vertical-align: top; }
+    .sev { font-weight: 600; padding: 2px 6px; border-radius: 3px; white-space: nowrap; }
+    .bar { height: 8px; background: #e6e8ee; border-radius: 4px; overflow: hidden; min-width: 80px; }
+    .bar div { height: 100%; background: #3f9e6a; }
+    .ok { color: #2f8a55; font-weight: 600; } .bad { color: #c63d3d; font-weight: 600; }
+    .demo { background: #fff4d6; border: 1px solid #f0d58a; padding: 8px 12px; border-radius: 4px; margin-top: 14px; font-size: 13px; }
+    .sign { display: flex; justify-content: space-between; margin-top: 50px; color: var(--muted); font-size: 13px; }
+    .sign div { border-top: 1px solid var(--border); padding-top: 6px; width: 40%; text-align: center; }
+    .empty { color: var(--muted); text-align: center; padding: 14px; }
+    [dir=rtl] .head .meta { margin-left: 0; margin-right: auto; text-align: left; }
+    [dir=rtl] th { text-align: right; }
+    @media print {
+      body { background: #fff; }
+      .toolbar { display: none; }
+      .page { box-shadow: none; margin: 0; max-width: none; padding: 0; }
+      * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    }
+    @media (max-width: 640px) { .page { padding: 20px 16px; } .head { flex-wrap: wrap; } .head .meta { margin-left: 0; text-align: left; } }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <label>Day: <input type="date" id="date"></label>
+    <label>Period: <select id="days"><option value="1">1 day</option><option value="7">7 days (weekly)</option><option value="30">30 days</option></select></label>
+    <button onclick="window.print()">🖨 Print / Save as PDF</button>
+    <span class="note">To get a PDF: press Print, then choose "Save as PDF" as the printer.</span>
+  </div>
+
+  <div class="page">
+    <div class="head">
+      <img src="logo-128.png" alt="Al-Nisour University">
+      <div>
+        <h1>Al-Nisour Monitor</h1>
+        <div><span id="r-title">Daily network report</span> · Al-Nisour University</div>
+      </div>
+      <div class="meta">Day: <b id="r-date"></b><br>Printed: <span id="r-printed"></span></div>
+    </div>
+    <div id="r-demo" class="demo" hidden>Demo mode: this report contains simulated data.</div>
+
+    <h2>Summary</h2>
+    <div class="cards" id="r-cards"></div>
+
+    <h2>Power (hours)</h2>
+    <table><thead><tr><th>Power line</th><th>Router</th><th>Hours on</th><th></th></tr></thead><tbody id="r-power"></tbody></table>
+
+    <h2>Sites uptime (SLA)</h2>
+    <table><thead><tr><th>Site</th><th>Last 7 days</th><th>Last 30 days</th></tr></thead><tbody id="r-sites"></tbody></table>
+
+    <h2>Devices availability</h2>
+    <table><thead><tr><th>Device</th><th>Site</th><th>IP</th><th>Hours up (day)</th><th>Day</th><th>7 days</th><th>30 days</th></tr></thead><tbody id="r-devices"></tbody></table>
+
+    <h2>Problems</h2>
+    <table><thead><tr><th>Start</th><th>End</th><th>Severity</th><th>Host</th><th>Problem</th><th>Duration</th></tr></thead><tbody id="r-problems"></tbody></table>
+
+    <div class="sign"><div>Network engineer</div><div>Supervisor</div></div>
+  </div>
+
+  <script>
+    const SEV = { 1: "Information", 2: "Warning", 3: "Average", 4: "High", 5: "Disaster" };
+    const $ = (id) => document.getElementById(id);
+    const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    const pad = (n) => String(n).padStart(2, "0");
+    const localDate = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    const fmtTime = (t) => days > 1
+      ? new Date(t * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })
+      : new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    function fmtDur(s) {
+      s = Math.max(0, Math.round(s));
+      const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
+      return LANG === "ar" ? (h ? `${h}س ${m}د` : m ? `${m}د` : `${s}ث`) : h ? `${h}h ${m}m` : m ? `${m}m` : `${s}s`;
+    }
+
+    async function load() {
+      const date = $("date").value;
+      const r = await fetch(`/api/report?date=${date}&days=${days}`);
+      if (r.status === 401) return (location.href = "/login.html");
+      const rep = await r.json();
+      $("r-date").textContent = days > 1 ? `${localDate(new Date(rep.start * 1000))} → ${rep.date}` : rep.date;
+      $("r-title").textContent = days === 7 ? t("Weekly network report") : days > 1 ? t("Network report") + ` · ${days} ` + t("days") : t("Daily network report");
+      $("r-printed").textContent = new Date().toLocaleString();
+      $("r-demo").hidden = !rep.demo_mode;
+      // hours covered by the report so far (today is not over yet)
+      const dayHours = Math.min(days * 24, Math.max(0.01, (Date.now() / 1000 - rep.start) / 3600));
+
+      const counts = [5, 4, 3, 2, 1].map((s) => [s, rep.problems.filter((p) => p.severity === s).length]);
+      $("r-cards").innerHTML = `<div class="card" style="border-top-color:var(--brand)"><div class="n">${rep.problems.length}</div><div class="l">Problems</div></div>` +
+        counts.map(([s, n]) => `<div class="card" style="border-top-color:var(--sev-${s})"><div class="n">${n}</div><div class="l">${t(SEV[s])}</div></div>`).join("");
+
+      const power = rep.devices.filter((d) => d.power_source);
+      $("r-power").innerHTML = power.length ? power.map((d) => `<tr>
+          <td>${d.power_source === "national" ? "Main" : "Generator"}</td><td>${esc(d.name)}</td>
+          <td><b>${d.up_hours.toFixed(1)} h</b></td>
+          <td><div class="bar"><div style="width:${Math.min(100, d.up_hours / dayHours * 100)}%;background:${d.power_source === "national" ? "#3a49a4" : "#ffa059"}"></div></div></td></tr>`).join("")
+        : '<tr><td colspan="4" class="empty">No power lines configured</td></tr>';
+
+      const sla = (v) => v == null ? "-" : `<span class="${v >= 99.5 ? "ok" : v < 97 ? "bad" : ""}">${v.toFixed(2)}%</span>`;
+      $("r-sites").innerHTML = Object.entries(rep.sites_sla || {}).map(([s, v]) =>
+        `<tr><td>${esc(siteName(s))}</td><td>${sla(v.d7)}</td><td>${sla(v.d30)}</td></tr>`).join("");
+      $("r-devices").innerHTML = rep.devices.map((d) => {
+        const pct = Math.min(100, d.up_hours / dayHours * 100);
+        return `<tr><td>${esc(d.name)}</td><td>${esc(siteName(d.site))}</td><td>${esc(d.ip)}</td><td>${d.up_hours.toFixed(1)} h</td>
+          <td class="${pct >= 99 ? "ok" : pct < 90 ? "bad" : ""}">${pct.toFixed(1)}%</td><td>${sla(d.sla7)}</td><td>${sla(d.sla30)}</td></tr>`;
+      }).join("");
+
+      const now = Date.now() / 1000;
+      $("r-problems").innerHTML = rep.problems.length ? rep.problems.map((p) => `<tr>
+          <td>${fmtTime(p.clock)}</td><td>${p.r_clock ? fmtTime(p.r_clock) : '<span class="bad">still open</span>'}</td>
+          <td><span class="sev" style="background:var(--sev-${p.severity})">${t(SEV[p.severity])}</span></td>
+          <td>${esc(p.host)}</td><td>${esc(p.name)}</td><td>${fmtDur((p.r_clock || now) - p.clock)}</td></tr>`).join("")
+        : '<tr><td colspan="6" class="empty">No problems on this day 🎉</td></tr>';
+    }
+
+    const params = new URLSearchParams(location.search);
+    const q = params.get("date");
+    let days = Math.max(1, Math.min(31, Number(params.get("days")) || 1));
+    $("days").value = String(days);
+    $("days").addEventListener("change", () => { days = Number($("days").value); load(); });
+    $("date").value = q || localDate(new Date());
+    $("date").addEventListener("change", load);
+    load();
+  </script>
+</body>
+</html>

@@ -1,0 +1,433 @@
+{
+  "demo_mode": false,
+  "demo_poll_interval_seconds": 5,
+  "poll_interval_seconds": 30,
+  "web_host": "0.0.0.0",
+  "web_port": 8080,
+  "thresholds": {
+    "fiber_rx_red_dbm": -30,
+    "fiber_rx_yellow_dbm": -14,
+    "optical_temp_c": 30,
+    "device_temp_c": 60
+  },
+  "alerts": {
+    "send_in_demo_mode": false,
+    "telegram": {
+      "enabled": false
+    },
+    "whatsapp": {
+      "enabled": false
+    },
+    "ntfy": {
+      "enabled": false,
+      "topic": "Al-Nisour-Monitor"
+    },
+    "ack_reminder_minutes": 5,
+    "notify_logins": false,
+    "simulated_site_alerts": false
+  },
+  "devices": [
+    {
+      "id": "mikrotik",
+      "name": "MikroTik RB951",
+      "type": "mikrotik",
+      "ip": "192.168.88.1",
+      "checks": [
+        "ping",
+        "ports",
+        "temperature"
+      ],
+      "uplink": "internet",
+      "simulated": false
+    },
+    {
+      "id": "cisco2960",
+      "name": "Cisco 2960",
+      "type": "cisco",
+      "ip": "192.168.88.2",
+      "checks": [
+        "ping",
+        "ports",
+        "fiber",
+        "temperature"
+      ],
+      "uplink": "mikrotik",
+      "simulated": false
+    },
+    {
+      "id": "cisco2950",
+      "name": "Cisco 2950",
+      "type": "cisco",
+      "ip": "192.168.88.3",
+      "checks": [
+        "ping",
+        "ports"
+      ],
+      "uplink": "cisco2960",
+      "simulated": false
+    },
+    {
+      "id": "alnisour_main",
+      "name": "Al-Nisour Main",
+      "type": "power",
+      "ip": "192.168.88.21",
+      "checks": [
+        "ping",
+        "power"
+      ],
+      "uplink": "mikrotik",
+      "power_source": "national",
+      "simulated": false
+    },
+    {
+      "id": "alnisour_generator",
+      "name": "Al-Nisour Generator",
+      "type": "power",
+      "ip": "192.168.88.22",
+      "checks": [
+        "ping",
+        "power"
+      ],
+      "uplink": "mikrotik",
+      "power_source": "generator",
+      "simulated": false
+    },
+    {
+      "id": "camera",
+      "name": "IP Camera",
+      "type": "camera",
+      "ip": "192.168.88.30",
+      "camera_refresh_seconds": 0,
+      "checks": [
+        "ping",
+        "camera"
+      ],
+      "uplink": "cisco2950",
+      "simulated": false
+    },
+    {
+      "id": "site_baghdad_main",
+      "name": "Baghdad Main",
+      "type": "power",
+      "ip": "10.11.0.21",
+      "simulated": true,
+      "site": "Baghdad",
+      "power_source": "national",
+      "checks": [
+        "ping",
+        "power"
+      ],
+      "uplink": "site_baghdad_switch"
+    },
+    {
+      "id": "site_baghdad_generator",
+      "name": "Baghdad Generator",
+      "type": "power",
+      "ip": "10.11.0.22",
+      "simulated": true,
+      "site": "Baghdad",
+      "power_source": "generator",
+      "checks": [
+        "ping",
+        "power"
+      ],
+      "uplink": "site_baghdad_switch"
+    },
+    {
+      "id": "site_baghdad_switch",
+      "name": "Baghdad Core Switch",
+      "type": "switch",
+      "ip": "10.11.0.2",
+      "simulated": true,
+      "site": "Baghdad",
+      "checks": [
+        "ping",
+        "ports",
+        "fiber",
+        "temperature"
+      ],
+      "uplink": "internet"
+    },
+    {
+      "id": "site_samarra_main",
+      "name": "Samarra Main",
+      "type": "power",
+      "ip": "10.12.0.21",
+      "simulated": true,
+      "site": "Samarra",
+      "power_source": "national",
+      "checks": [
+        "ping",
+        "power"
+      ],
+      "uplink": "site_samarra_switch"
+    },
+    {
+      "id": "site_samarra_generator",
+      "name": "Samarra Generator",
+      "type": "power",
+      "ip": "10.12.0.22",
+      "simulated": true,
+      "site": "Samarra",
+      "power_source": "generator",
+      "checks": [
+        "ping",
+        "power"
+      ],
+      "uplink": "site_samarra_switch"
+    },
+    {
+      "id": "site_samarra_switch",
+      "name": "Samarra Core Switch",
+      "type": "switch",
+      "ip": "10.12.0.2",
+      "simulated": true,
+      "site": "Samarra",
+      "checks": [
+        "ping",
+        "ports",
+        "fiber",
+        "temperature"
+      ],
+      "uplink": "internet"
+    },
+    {
+      "id": "site_basra_main",
+      "name": "Basra Main",
+      "type": "power",
+      "ip": "10.13.0.21",
+      "simulated": true,
+      "site": "Basra",
+      "power_source": "national",
+      "checks": [
+        "ping",
+        "power"
+      ],
+      "uplink": "site_basra_switch"
+    },
+    {
+      "id": "site_basra_generator",
+      "name": "Basra Generator",
+      "type": "power",
+      "ip": "10.13.0.22",
+      "simulated": true,
+      "site": "Basra",
+      "power_source": "generator",
+      "checks": [
+        "ping",
+        "power"
+      ],
+      "uplink": "site_basra_switch"
+    },
+    {
+      "id": "site_basra_switch",
+      "name": "Basra Core Switch",
+      "type": "switch",
+      "ip": "10.13.0.2",
+      "simulated": true,
+      "site": "Basra",
+      "checks": [
+        "ping",
+        "ports",
+        "fiber",
+        "temperature"
+      ],
+      "uplink": "internet"
+    },
+    {
+      "id": "site_mosul_main",
+      "name": "Mosul Main",
+      "type": "power",
+      "ip": "10.14.0.21",
+      "simulated": true,
+      "site": "Mosul",
+      "power_source": "national",
+      "checks": [
+        "ping",
+        "power"
+      ],
+      "uplink": "site_mosul_switch"
+    },
+    {
+      "id": "site_mosul_generator",
+      "name": "Mosul Generator",
+      "type": "power",
+      "ip": "10.14.0.22",
+      "simulated": true,
+      "site": "Mosul",
+      "power_source": "generator",
+      "checks": [
+        "ping",
+        "power"
+      ],
+      "uplink": "site_mosul_switch"
+    },
+    {
+      "id": "site_mosul_switch",
+      "name": "Mosul Core Switch",
+      "type": "switch",
+      "ip": "10.14.0.2",
+      "simulated": true,
+      "site": "Mosul",
+      "checks": [
+        "ping",
+        "ports",
+        "fiber",
+        "temperature"
+      ],
+      "uplink": "internet"
+    },
+    {
+      "id": "site_erbil_main",
+      "name": "Erbil Main",
+      "type": "power",
+      "ip": "10.15.0.21",
+      "simulated": true,
+      "site": "Erbil",
+      "power_source": "national",
+      "checks": [
+        "ping",
+        "power"
+      ],
+      "uplink": "site_erbil_switch"
+    },
+    {
+      "id": "site_erbil_generator",
+      "name": "Erbil Generator",
+      "type": "power",
+      "ip": "10.15.0.22",
+      "simulated": true,
+      "site": "Erbil",
+      "power_source": "generator",
+      "checks": [
+        "ping",
+        "power"
+      ],
+      "uplink": "site_erbil_switch"
+    },
+    {
+      "id": "site_erbil_switch",
+      "name": "Erbil Core Switch",
+      "type": "switch",
+      "ip": "10.15.0.2",
+      "simulated": true,
+      "site": "Erbil",
+      "checks": [
+        "ping",
+        "ports",
+        "fiber",
+        "temperature"
+      ],
+      "uplink": "internet"
+    },
+    {
+      "id": "site_najaf_main",
+      "name": "Najaf Main",
+      "type": "power",
+      "ip": "10.16.0.21",
+      "simulated": true,
+      "site": "Najaf",
+      "power_source": "national",
+      "checks": [
+        "ping",
+        "power"
+      ],
+      "uplink": "site_najaf_switch"
+    },
+    {
+      "id": "site_najaf_generator",
+      "name": "Najaf Generator",
+      "type": "power",
+      "ip": "10.16.0.22",
+      "simulated": true,
+      "site": "Najaf",
+      "power_source": "generator",
+      "checks": [
+        "ping",
+        "power"
+      ],
+      "uplink": "site_najaf_switch"
+    },
+    {
+      "id": "site_najaf_switch",
+      "name": "Najaf Core Switch",
+      "type": "switch",
+      "ip": "10.16.0.2",
+      "simulated": true,
+      "site": "Najaf",
+      "checks": [
+        "ping",
+        "ports",
+        "fiber",
+        "temperature"
+      ],
+      "uplink": "internet"
+    },
+    {
+      "id": "site_karbala_main",
+      "name": "Karbala Main",
+      "type": "power",
+      "ip": "10.17.0.21",
+      "simulated": true,
+      "site": "Karbala",
+      "power_source": "national",
+      "checks": [
+        "ping",
+        "power"
+      ],
+      "uplink": "site_karbala_switch"
+    },
+    {
+      "id": "site_karbala_generator",
+      "name": "Karbala Generator",
+      "type": "power",
+      "ip": "10.17.0.22",
+      "simulated": true,
+      "site": "Karbala",
+      "power_source": "generator",
+      "checks": [
+        "ping",
+        "power"
+      ],
+      "uplink": "site_karbala_switch"
+    },
+    {
+      "id": "site_karbala_switch",
+      "name": "Karbala Core Switch",
+      "type": "switch",
+      "ip": "10.17.0.2",
+      "simulated": true,
+      "site": "Karbala",
+      "checks": [
+        "ping",
+        "ports",
+        "fiber",
+        "temperature"
+      ],
+      "uplink": "internet"
+    }
+  ],
+  "default_site": "Al-Nisour",
+  "battery": {
+    "runtime_hours": 3,
+    "charge_hours": 3,
+    "low_percent": 20
+  },
+  "sites": {
+    "Al-Nisour": {
+      "battery_runtime_hours": 3,
+      "ups": {
+        "ip": ""
+      }
+    }
+  },
+  "paused": false,
+  "maintenance": [],
+  "face_alert": {
+    "enabled": false,
+    "source": "webcam"
+  },
+  "random_demo_faults": false,
+  "alarm_sound": false,
+  "language": "en"
+}

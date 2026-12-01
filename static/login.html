@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Login · Al-Nisour Monitor</title>
+  <link rel="icon" type="image/png" href="logo-64.png">
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="logo-180.png">
+  <meta name="theme-color" content="#3a49a4">
+  <link rel="stylesheet" href="style.css?v=20261201193615">
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&family=IBM+Plex+Sans+Arabic:wght@400;600&display=swap" rel="stylesheet">
+  <script src="i18n.js?v=20261201193615"></script>
+</head>
+<body class="login-page">
+  <!-- a real form with name + autocomplete, so the browser offers to save the password -->
+  <form class="login-card" id="login-form" method="post" action="/login.html" autocomplete="on">
+    <img src="logo-128.png" alt="Al-Nisour University">
+    <h1>Al-Nisour <span>Monitor</span></h1>
+    <p class="muted">Al-Nisour University</p>
+    <label for="username">Username<input type="text" id="username" name="username" autocomplete="username"
+      autocapitalize="none" spellcheck="false" required autofocus></label>
+    <label for="password">Password<input type="password" id="password" name="password" autocomplete="current-password" required></label>
+    <label class="remember"><input type="checkbox" id="remember" name="remember" checked> Remember me for 30 days</label>
+    <button class="btn" type="submit">Log in</button>
+    <button class="link-btn" type="button" id="lang-btn">🌐 عربي</button>
+    <div id="login-error" class="down"></div>
+  </form>
+  <script>
+    document.getElementById("login-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const r = await fetch("/api/login", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: username.value.trim(), password: password.value, remember: remember.checked }),
+      });
+      if (r.ok) {
+        // tell the browser the login worked, so it shows "Save password?"
+        if (window.PasswordCredential) {
+          try { await navigator.credentials.store(new PasswordCredential(e.target)); } catch (err) {}
+        }
+        location.href = "/";
+      } else {
+        document.getElementById("login-error").textContent = (await r.json()).error;
+      }
+    });
+  </script>
+</body>
+</html>

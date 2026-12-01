@@ -1,0 +1,487 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Al-Nisour Monitor</title>
+  <link rel="icon" type="image/png" href="logo-64.png">
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="logo-180.png">
+  <meta name="theme-color" content="#3a49a4">
+  <link rel="stylesheet" href="style.css?v=20261201205100">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <script src="i18n.js?v=20261201205100"></script>
+</head>
+<body>
+  <header>
+    <div class="logo">
+      <img src="logo-128.png" alt="Al-Nisour University">
+      <div>
+        <div class="title">Al-Nisour <span>Monitor</span></div>
+        <div class="sub">Al-Nisour University</div>
+      </div>
+    </div>
+    <nav id="tabs">
+      <div class="nav-grp">Monitoring</div>
+      <button data-tab="dashboard" class="active" title="Dashboard (1)"><i>📊</i><span>Dashboard</span></button>
+      <button data-tab="power" title="Power (2)"><i>⚡</i><span>Power</span></button>
+      <button data-tab="ports" title="Port Speed (3)"><i>🔌</i><span>Port Speed</span></button>
+      <button data-tab="fiber" title="Fiber (4)"><i>💡</i><span>Fiber</span></button>
+      <button data-tab="temperature" title="Temperature (5)"><i>🌡️</i><span>Temperature</span></button>
+      <button data-tab="cam" title="cam (6)"><i>📷</i><span>cam</span></button>
+      <div class="nav-grp">Analysis</div>
+      <button data-tab="history" title="History (7)"><i>📈</i><span>History</span></button>
+      <button data-tab="map" title="Map (8)"><i>🗺️</i><span>Map</span></button>
+      <button data-tab="iraq" title="Iraq map"><i>📍</i><span>Iraq Map</span></button>
+      <button data-tab="speedtest" title="Speed Test"><i>🚀</i><span>Speed Test</span></button>
+      <button data-tab="services" title="Websites &amp; services"><i>🌐</i><span>Services</span></button>
+      <div class="nav-grp">System</div>
+      <button data-tab="assistant" title="Assistant"><i>🤖</i><span>Assistant</span></button>
+      <button data-tab="settings" id="settings-tab-btn" title="Settings (9)"><i>⚙️</i><span>Settings</span></button>
+    </nav>
+    <div class="status-bar">
+      <div class="sb-status">
+        <span id="mode-badge" class="badge"></span>
+        <span id="paused-badge" class="badge paused-badge hidden" title="Live alerts &amp; activity are OFF (Settings)">⏸ PAUSED</span>
+        <span id="last-poll"></span>
+      </div>
+      <button class="head-btn" id="lang-btn" data-ico="globe" title="عربي / English"><span>عربي</span></button>
+      <button class="head-btn" id="theme-btn" data-ico="moon" title="Light / dark mode">Light / Dark</button>
+      <div class="sb-actions">
+        <a class="head-btn" href="report.html" target="_blank" data-ico="report" data-ico-size="19" title="Daily report (print / PDF)"><span>Report</span></a>
+        <button class="head-btn hidden" id="install-btn" data-ico="download" data-ico-size="19" title="Install Al-Nisour Monitor as an app on this device"><span>Install app</span></button>
+        <button class="head-btn" id="noc-btn" data-ico="monitor" data-ico-size="19" title="Full-screen NOC display that cycles through the sites"><span>NOC mode</span></button>
+        <button class="head-btn" id="sound-btn" title="Sound alert on new problems"></button>
+      </div>
+      <div class="sb-user">
+        <span class="avatar" id="user-avatar"></span>
+        <span class="user" id="user-name"></span>
+        <button class="head-btn" id="logout-btn" data-ico="logout" title="Log out"><span>Log out</span></button>
+      </div>
+    </div>
+  </header>
+
+  <!-- NOC mode bar (only visible in NOC mode) -->
+  <div class="noc-bar">
+    <img src="logo-64.png" alt=""><b>Al-Nisour Monitor · NOC</b>
+    <span id="noc-bar-title"></span><span id="noc-bar-next" class="muted"></span>
+    <span id="noc-clock"></span>
+    <button class="head-btn" id="noc-exit">Exit (Esc)</button>
+  </div>
+
+  <!-- search (top right, next to the bell) -->
+  <div class="search">
+    <span class="search-icon" data-ico="search"></span>
+    <input type="search" id="search" placeholder="Search IP, site or device…" autocomplete="off" spellcheck="false">
+    <div id="search-results" class="search-results hidden"></div>
+  </div>
+
+  <!-- notification bell (top right) -->
+  <!-- language + light/dark, next to the bell -->
+  <div class="top-tools">
+    <button class="lang-toggle" title="عربي / English"><span data-l="ar">AR</span><span data-l="en">EN</span></button>
+    <button class="theme-toggle" id="theme-toggle" title="Light / dark mode"><span class="t-sun" data-ico="sun" data-ico-size="19"></span><span class="t-moon" data-ico="moon" data-ico-size="19"></span></button>
+  </div>
+  <button id="bell" class="bell" title="Notifications" data-ico="bellfancy" data-ico-size="21"><span id="bell-count" class="bell-count hidden"></span></button>
+  <div id="bell-panel" class="bell-panel hidden">
+    <div class="bell-head"><b>Notifications</b><button id="bell-readall" class="link-btn">Mark all as read</button></div>
+    <div id="bell-list"></div>
+  </div>
+
+  <main>
+    <div class="page-head">
+      <h1 id="page-title" data-ico="dashboard" data-ico-size="24"><span>Dashboard</span></h1>
+      <div class="right"><span>Shortcuts: <kbd>1</kbd>–<kbd>9</kbd> tabs · <kbd>R</kbd> refresh</span><span id="clock"></span></div>
+    </div>
+    <div id="offline" class="alert hidden">Cannot reach the Al-Nisour Monitor server. Is the black window (server.py) still open?</div>
+
+    <!-- Dashboard -->
+    <section id="tab-dashboard" class="tab">
+      <div id="summary" class="summary"></div>
+      <div class="panel">
+        <h2>Devices</h2>
+        <table>
+          <thead><tr><th>Name</th><th>IP</th><th>Type</th><th>Status</th><th>Latency</th><th>Uptime 7d</th><th>Uptime 30d</th><th>Since</th></tr></thead>
+          <tbody id="devices-body"></tbody>
+        </table>
+      </div>
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Problems</h2>
+          <div class="filter" id="problem-filter">
+            <button data-status="all" class="active">All</button>
+            <button data-status="active">Problems</button>
+            <button data-status="resolved">Resolved</button>
+          </div>
+        </div>
+        <table class="problems">
+          <thead><tr><th>Time</th><th>Severity</th><th>Recovery time</th><th>Status</th><th>Host</th><th>Problem</th><th>Duration</th><th>Ack</th></tr></thead>
+          <tbody id="problems-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Power -->
+    <section id="tab-power" class="tab hidden">
+      <div id="power-summary" class="summary"></div>
+      <div id="sites-grid" class="sites"></div>
+      <div class="panel" style="margin-top:18px">
+        <div class="panel-head">
+          <h2>Power hours per day (last 7 days)</h2>
+          <select id="power-site"></select>
+        </div>
+        <div id="power-chart"></div>
+        <table style="margin-top:12px">
+          <thead id="power-table-head"></thead>
+          <tbody id="power-table"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Port speed -->
+    <section id="tab-ports" class="tab hidden">
+      <div id="ports-body"></div>
+      <button id="reset-baselines" class="btn secondary">Forget normal speeds (learn again)</button>
+    </section>
+
+    <!-- Fiber -->
+    <section id="tab-fiber" class="tab hidden">
+      <div id="fiber-legend" class="legend"></div>
+      <div class="panel">
+        <table>
+          <thead><tr><th>Device</th><th>Port</th><th>RX power</th><th>Optical temperature</th><th>State</th></tr></thead>
+          <tbody id="fiber-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Temperature -->
+    <section id="tab-temperature" class="tab hidden">
+      <div id="temp-grid" class="tiles"></div>
+    </section>
+
+    <!-- Camera -->
+    <section id="tab-cam" class="tab hidden">
+      <div class="panel">
+        <h2>🛡️ Unknown-person alert</h2>
+        <div id="face-status" class="muted"></div>
+        <div class="add-row" style="margin:10px 0">
+          <button class="btn" id="face-toggle">▶ Turn on (this PC's webcam)</button>
+          <button class="btn secondary" id="face-setup">👤 Add team faces</button>
+        </div>
+
+        <div id="enroll-box" class="enroll hidden">
+          <h3>Add a team face — 3 steps</h3>
+          <ol class="steps">
+            <li>Write the name and tick the agreement:
+              <div class="add-row"><input type="text" id="enroll-name" placeholder="Person's name, e.g. Ali">
+                <label><input type="checkbox" id="enroll-consent"> This person agrees to save their face</label></div></li>
+            <li>Sit in front of this PC's camera and press <button class="btn" id="enroll-snap">📸 Take photo</button>
+              — 3 to 5 times (front, a little left, a little right).
+              <div class="muted small-text" style="margin-top:4px">Optional: <button class="link-btn" id="enroll-cam">see the camera preview</button>
+                · <label class="link-btn">upload a photo instead<input type="file" id="enroll-file" accept="image/*" hidden></label></div></li>
+          </ol>
+          <div class="enroll-result">
+            <video id="enroll-video" class="hidden" autoplay playsinline muted></video>
+            <img id="enroll-preview" class="hidden" alt="">
+            <div id="enroll-msg"></div>
+          </div>
+          <h3 style="margin-top:12px">Saved faces</h3>
+          <div id="face-known" class="add-row"></div>
+        </div>
+        <div class="face-grid">
+          <div class="cam-view"><img id="face-frame" alt="" class="hidden"><span id="face-noframe">No picture yet</span></div>
+          <div>
+            <h3>Recent alerts</h3>
+            <div id="face-events" class="face-events"></div>
+          </div>
+        </div>
+      </div>
+      <div id="cam-body"></div>
+    </section>
+
+    <!-- History charts -->
+    <section id="tab-history" class="tab hidden">
+      <div class="panel">
+        <div class="add-row">
+          <select id="hist-device"></select>
+          <select id="hist-metric"></select>
+          <div class="filter" id="hist-range">
+            <button data-hours="6">6 hours</button>
+            <button data-hours="24" class="active">24 hours</button>
+            <button data-hours="168">7 days</button>
+          </div>
+        </div>
+        <div id="hist-chart" class="chart-box"></div>
+      </div>
+    </section>
+
+    <!-- Network map -->
+    <section id="tab-map" class="tab hidden">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Network map <select id="map-site" style="margin-left:10px"></select></h2>
+          <span class="muted" id="map-hint"></span>
+        </div>
+        <div id="map-box" class="map-box"></div>
+      </div>
+    </section>
+
+    <!-- Iraq map -->
+    <section id="tab-iraq" class="tab hidden">
+      <div class="panel">
+        <h2>Iraq · sites status</h2>
+        <div id="iraq-legend" class="legend"></div>
+        <div id="iraq-map" class="iraq-box"></div>
+      </div>
+    </section>
+
+    <!-- Speed test -->
+    <section id="tab-speedtest" class="tab hidden">
+      <div class="site-actions">
+        <button class="btn" data-speed-run="all">🚀 Run all tests now</button>
+        <span id="speed-running"></span>
+        <span class="muted">Tests run automatically every hour from this PC's internet.</span>
+      </div>
+      <div id="speed-cards" class="speed-cards"></div>
+      <div class="panel" style="margin-top:18px"><h2>Download speed history</h2><div id="speed-chart" class="chart-box"></div></div>
+      <div class="panel"><h2>Recent tests</h2>
+        <table><thead><tr><th>Time</th><th>Test</th><th>Download Mbps</th><th>Upload Mbps</th><th>Ping ms</th><th>Result</th></tr></thead>
+        <tbody id="speed-body"></tbody></table></div>
+    </section>
+
+    <!-- Websites & services -->
+    <section id="tab-services" class="tab hidden">
+      <div class="panel">
+        <h2>Websites &amp; services</h2>
+        <p class="muted">Checked every minute (HTTP/HTTPS). You get an alert when one goes down.</p>
+        <table><thead><tr><th>Name</th><th>Address</th><th>Status</th><th>Response</th><th>For</th><th>Error</th><th></th></tr></thead>
+          <tbody id="services-body"></tbody></table>
+        <div class="add-row" id="svc-add-row" style="margin-top:12px">
+          <input type="text" id="svc-name" placeholder="Name, e.g. University website">
+          <input type="text" id="svc-url" placeholder="https://…">
+          <button class="btn secondary" id="svc-add">+ Add</button>
+          <span id="svc-msg"></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Assistant -->
+    <section id="tab-assistant" class="tab hidden">
+      <div class="panel chat-panel">
+        <h2>🤖 Assistant</h2>
+        <div class="chat-suggest">
+          <button class="chip" data-ask="Network status" data-ask-ar="شنو وضع الشبكة؟">Network status</button>
+          <button class="chip" data-ask="Which devices are down?" data-ask-ar="منو الأجهزة الطافية؟">Which devices are down?</button>
+          <select id="chat-site" class="chip"><option value="">📍 Status of a site…</option></select>
+          <button class="chip" data-ask="Which site is the hottest?" data-ask-ar="شنو أسخن منطقة؟">Hottest site</button>
+          <button class="chip" data-ask="Which site is the worst?" data-ask-ar="شنو أسوأ منطقة؟">Worst site</button>
+          <button class="chip" data-ask="What happened today?" data-ask-ar="شنو صار اليوم؟">What happened today?</button>
+          <button class="chip" data-ask="Help" data-ask-ar="شتكدر تجاوب؟">❓ What can you answer?</button>
+          <button class="chip" data-ask="Power and battery" data-ask-ar="وضع الكهرباء والبطارية">Power &amp; battery</button>
+          <button class="chip" data-ask="Uptime this week" data-ask-ar="نسبة التشغيل هذا الأسبوع">Uptime</button>
+          <button class="chip" data-ask="Speed test results" data-ask-ar="نتائج سرعة الانترنت">Internet speed</button>
+          <button class="chip" data-ask="Any fault predicted?" data-ask-ar="اكو توقع عطل؟">Predictions</button>
+        </div>
+        <div id="chat-log" class="chat-log"></div>
+        <div class="chat-input-row">
+          <input type="text" id="chat-input" placeholder="Ask in English or Arabic…" dir="auto" autocomplete="off">
+          <button class="btn" id="chat-send">Send</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- One device (click any device) -->
+    <section id="tab-device" class="tab hidden">
+      <div id="device-page"></div>
+    </section>
+
+    <!-- One site (opened from the search box) -->
+    <section id="tab-site" class="tab hidden">
+      <div id="site-page"></div>
+    </section>
+
+    <!-- Settings -->
+    <section id="tab-settings" class="tab hidden">
+      <div class="panel">
+        <h2>General</h2>
+        <label class="row live-switch"><input type="checkbox" id="set-live"> <b>Live alerts &amp; activity</b>
+          <span class="muted">— turn OFF to freeze everything (no alarms, notifications, counters or changes) while presenting</span></label>
+        <label class="row"><input type="checkbox" id="set-alarm-sound"> Alarm sounds (siren and bell ringing) — notifications and the bell list stay on</label>
+        <label class="row"><input type="checkbox" id="set-demo"> Demo mode: make ALL devices fake (no real devices needed)</label>
+        <label class="row"><input type="checkbox" id="set-random-faults"> Random demo faults on simulated sites (fiber cut, overheat, failure every 8–15 min)</label>
+        <label class="row"><input type="checkbox" id="set-sim-tag"> Show a small "SIM" tag next to simulated devices</label>
+        <div class="grid-form">
+          <label>Check real devices every (seconds)<input type="number" id="set-interval" min="5"></label>
+          <label>Fiber RX red at or below (dBm)<input type="number" step="0.1" id="set-rx-red"></label>
+          <label>Fiber RX yellow at or above (dBm)<input type="number" step="0.1" id="set-rx-yellow"></label>
+          <label>Optical temperature alert above (°C)<input type="number" id="set-opt-temp"></label>
+          <label>Device temperature alert above (°C)<input type="number" id="set-dev-temp"></label>
+        </div>
+      </div>
+      <div class="panel">
+        <h2>Devices</h2>
+        <p class="muted">"Simulated" devices show fake data, so you can mix them with your real devices.</p>
+        <table class="settings-table">
+          <thead><tr><th>On</th><th>Simulated</th><th>Name</th><th>Type</th><th>IP address</th><th>SNMP community</th><th>Connected to (map)</th><th>Extra</th><th></th></tr></thead>
+          <tbody id="settings-devices"></tbody>
+        </table>
+        <h3 style="margin-top:16px">Add a device</h3>
+        <div class="add-row">
+          <input type="text" id="new-name" placeholder="Name, e.g. Core Switch">
+          <select id="new-type"></select>
+          <input type="text" id="new-ip" placeholder="IP address">
+          <label><input type="checkbox" id="new-sim" checked> Simulated</label>
+          <button id="add-device" class="btn secondary">+ Add</button>
+        </div>
+      </div>
+      <div class="panel">
+        <h2>Phone alerts (ntfy app)</h2>
+        <label class="row"><input type="checkbox" id="set-nt-enabled"> Send a phone notification when a problem starts or is resolved</label>
+        <label class="row"><input type="checkbox" id="set-alert-demo"> Also send alerts in demo mode (for testing, many messages)</label>
+        <label class="row"><input type="checkbox" id="set-notify-logins"> Notify me every time someone logs in (or uses a wrong password)</label>
+        <label class="row"><input type="checkbox" id="set-site-alerts"> Whole site down (e.g. Erbil, Samarra): urgent phone alarm, also for simulated sites and in demo mode</label>
+        <div class="grid-form" style="margin:6px 0 10px">
+          <label>Escalate if nobody acknowledges within (minutes)<input type="number" id="set-esc-min" min="1"></label>
+          <label>Escalation topic (e.g. team leader's ntfy topic; empty = same topic)<input type="text" id="set-esc-topic"></label>
+        </div>
+        <h3 style="margin-top:14px">Which alerts to send (start + back to normal)</h3>
+        <div class="grid-form" id="alert-categories">
+          <label class="row"><input type="checkbox" data-cat="device"> Device down / up</label>
+          <label class="row"><input type="checkbox" data-cat="power"> Main power &amp; generator off / on</label>
+          <label class="row"><input type="checkbox" data-cat="fiber_high"> Fiber RX too high</label>
+          <label class="row"><input type="checkbox" data-cat="fiber_low"> Fiber RX too low</label>
+          <label class="row"><input type="checkbox" data-cat="ports"> Port speed dropped</label>
+          <label class="row"><input type="checkbox" data-cat="temperature"> Temperature high</label>
+        </div>
+        <div class="grid-form">
+          <label>Topic name (type the same name in the ntfy app)<input type="text" id="set-nt-topic"></label>
+        </div>
+        <p>
+          <button id="test-nt" class="btn secondary">Send test notification</button>
+          <span id="test-nt-msg" class="muted"></span>
+        </p>
+      </div>
+      <div class="panel">
+        <h2>Telegram alerts</h2>
+        <label class="row"><input type="checkbox" id="set-tg-enabled"> Send a Telegram message when a problem starts or is resolved</label>
+        <div class="grid-form">
+          <label>Bot token (from @BotFather)<input type="password" id="set-tg-token"></label>
+          <label>Chat ID<input type="text" id="set-tg-chat"></label>
+        </div>
+        <p>
+          <button id="find-tg" class="btn secondary">Find chat ID</button>
+          <button id="test-tg" class="btn secondary">Send test message</button>
+          <span id="test-tg-msg" class="muted"></span>
+        </p>
+      </div>
+      <div class="panel">
+        <h2>WhatsApp alerts (CallMeBot)</h2>
+        <label class="row"><input type="checkbox" id="set-wa-enabled"> Send a WhatsApp message when a problem starts or is resolved</label>
+        <div class="grid-form">
+          <label>Phone number (with country code, e.g. +9647701234567)<input type="text" id="set-wa-phone"></label>
+          <label>API key (from CallMeBot)<input type="password" id="set-wa-key"></label>
+        </div>
+        <p><button id="test-wa" class="btn secondary">Send test message</button> <span id="test-wa-msg" class="muted"></span></p>
+      </div>
+      <div class="panel">
+        <h2>Users</h2>
+        <p class="muted"><b>admin</b> can see everything and change settings. <b>viewer</b> can only look.</p>
+        <div class="add-row">
+          <select id="pw-user"><option>admin</option><option>viewer</option></select>
+          <input type="password" id="pw-new" placeholder="New password">
+          <button id="pw-save" class="btn secondary">Change password</button>
+          <span id="pw-msg"></span>
+        </div>
+      </div>
+      <div class="panel">
+        <h2>🛡️ Unknown-person alert (face recognition)</h2>
+        <p class="muted">Looks at the camera once a second. A face that is not one of the team → picture saved, alarm, bell and a phone notification with the picture. Everything stays on this PC.</p>
+        <label class="row"><input type="checkbox" id="set-face-on"> Turn on</label>
+        <div class="grid-form">
+          <label>Camera<select id="set-face-source"><option value="webcam">This PC's webcam (for testing)</option><option value="rtsp">IP camera (Hikvision RTSP)</option></select></label>
+          <label>RTSP address (IP camera)<input type="password" id="set-face-rtsp" placeholder="rtsp://admin:password@192.168.88.30:554/Streaming/Channels/101" autocomplete="off"></label>
+          <label>Wait between alerts (seconds)<input type="number" id="set-face-cooldown" min="10"></label>
+        </div>
+        <p class="muted">Team faces are added in the <b>cam</b> tab.</p>
+      </div>
+      <div class="panel">
+        <h2>🌐 Access from anywhere (Cloudflare Tunnel)</h2>
+        <div id="tunnel-status" class="muted"></div>
+      </div>
+      <div class="panel">
+        <h2>Find devices on the network</h2>
+        <p class="muted">Pings every address of the network and asks SNMP what each device is. New devices can be added with one click.</p>
+        <div class="add-row">
+          <input type="text" id="disc-subnet" placeholder="192.168.88.0/24">
+          <button class="btn secondary" id="disc-scan">🔍 Scan</button>
+          <span id="disc-msg"></span>
+        </div>
+        <table style="margin-top:10px"><thead><tr><th>IP</th><th>Name</th><th>Description (SNMP)</th><th>Type</th><th>Ping</th><th></th></tr></thead>
+          <tbody id="disc-body"></tbody></table>
+      </div>
+      <div class="panel">
+        <h2>Assistant · AI mode (optional)</h2>
+        <p class="muted">Without a key the assistant answers from the live data by itself. With a Claude API key it also understands any question.</p>
+        <div class="grid-form">
+          <label>Claude API key<input type="password" id="set-ai-key" placeholder="sk-ant-…" autocomplete="off"></label>
+          <label>Model<input type="text" id="set-ai-model" placeholder="claude-sonnet-5-5"></label>
+        </div>
+      </div>
+      <div class="panel">
+        <h2>Planned maintenance</h2>
+        <p class="muted">During maintenance no alerts are sent for the chosen device or site.</p>
+        <div class="add-row">
+          <select id="mt-target"></select>
+          <input type="datetime-local" id="mt-start">
+          <select id="mt-hours">
+            <option value="0.5">30 min</option><option value="1" selected>1 hour</option><option value="2">2 hours</option>
+            <option value="4">4 hours</option><option value="8">8 hours</option><option value="24">1 day</option>
+          </select>
+          <input type="text" id="mt-note" placeholder="Note, e.g. replacing the switch">
+          <button id="mt-add" class="btn secondary">+ Plan</button>
+          <span id="mt-msg"></span>
+        </div>
+        <table style="margin-top:10px"><thead><tr><th>Target</th><th>Start</th><th>End</th><th>Note</th><th>By</th><th>State</th><th></th></tr></thead>
+          <tbody id="mt-body"></tbody></table>
+      </div>
+      <div class="panel">
+        <h2>Weekly report</h2>
+        <label class="row"><input type="checkbox" id="set-weekly"> Send a weekly summary to the phone, with a link to the printable PDF report</label>
+        <div class="grid-form">
+          <label>Day<select id="set-weekly-day">
+            <option value="6">Sunday</option><option value="0">Monday</option><option value="1">Tuesday</option><option value="2">Wednesday</option>
+            <option value="3">Thursday</option><option value="4">Friday</option><option value="5">Saturday</option></select></label>
+          <label>Hour (0–23)<input type="number" id="set-weekly-hour" min="0" max="23"></label>
+        </div>
+        <p><a class="btn secondary" href="report.html?days=7" target="_blank">Open the weekly report now</a></p>
+      </div>
+      <div class="panel">
+        <h2>Audit log</h2>
+        <table><thead><tr><th>Time</th><th>User</th><th>Action</th><th>Details</th></tr></thead><tbody id="audit-body"></tbody></table>
+      </div>
+      <div class="panel">
+        <h2>Login history</h2>
+        <table>
+          <thead><tr><th>Time</th><th>User</th><th>Result</th><th>Address</th><th>Device</th></tr></thead>
+          <tbody id="logins-body"></tbody>
+        </table>
+      </div>
+      <button id="save-settings" class="btn">Save</button>
+      <span id="save-msg"></span>
+    </section>
+  </main>
+
+  <footer>
+    <img src="logo-64.png" alt="">
+    <span>Al-Nisour Monitor · Graduation project · Al-Nisour University</span>
+  </footer>
+
+  <script src="icons.js?v=20261201205100"></script>
+  <script src="splash.js?v=20261201205100"></script>
+  <script src="app.js?v=20261201205100"></script>
+  <script src="features.js?v=20261201205100"></script>
+  <script src="tools.js?v=20261201205100"></script>
+</body>
+</html>
