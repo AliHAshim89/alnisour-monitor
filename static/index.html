@@ -8,10 +8,10 @@
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="logo-180.png">
   <meta name="theme-color" content="#3a49a4">
-  <link rel="stylesheet" href="style.css?v=20261201205100">
+  <link rel="stylesheet" href="style.css?v=20261201224555">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
-  <script src="i18n.js?v=20261201205100"></script>
+  <script src="i18n.js?v=20261201224555"></script>
 </head>
 <body>
   <header>
@@ -73,7 +73,7 @@
   <!-- search (top right, next to the bell) -->
   <div class="search">
     <span class="search-icon" data-ico="search"></span>
-    <input type="search" id="search" placeholder="Search IP, site or device…" autocomplete="off" spellcheck="false">
+    <input type="search" id="search" name="site-search" placeholder="Search IP, site or device…" autocomplete="off" spellcheck="false" readonly data-lpignore="true" data-1p-ignore>
     <div id="search-results" class="search-results hidden"></div>
   </div>
 
@@ -390,7 +390,7 @@
         <p class="muted"><b>admin</b> can see everything and change settings. <b>viewer</b> can only look.</p>
         <div class="add-row">
           <select id="pw-user"><option>admin</option><option>viewer</option></select>
-          <input type="password" id="pw-new" placeholder="New password">
+          <input type="password" id="pw-new" placeholder="New password" autocomplete="new-password">
           <button id="pw-save" class="btn secondary">Change password</button>
           <span id="pw-msg"></span>
         </div>
@@ -478,10 +478,10 @@
     <span>Al-Nisour Monitor · Graduation project · Al-Nisour University</span>
   </footer>
 
-  <script src="icons.js?v=20261201205100"></script>
-  <script src="splash.js?v=20261201205100"></script>
-  <script src="app.js?v=20261201205100"></script>
-  <script src="features.js?v=20261201205100"></script>
-  <script src="tools.js?v=20261201205100"></script>
+  <script src="icons.js?v=20261201224555"></script>
+  <script src="splash.js?v=20261201224555"></script>
+  <script src="app.js?v=20261201224555"></script>
+  <script src="features.js?v=20261201224555"></script>
+  <script src="tools.js?v=20261201224555"></script>
 </body>
 </html>

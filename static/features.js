@@ -895,6 +895,16 @@ function renderSearchResults() {
   box.classList.remove("hidden");
 }
 
+// the browser must not fill the saved login name ("admin") into the search box: it stays read-only until clicked,
+// and anything that appears in it without the user typing is removed
+let searchTyped = false;
+$("search").addEventListener("pointerdown", () => $("search").removeAttribute("readonly"));
+$("search").addEventListener("focus", () => $("search").removeAttribute("readonly"));
+// real typing (also phone keyboards and paste) has an inputType; the browser's autofill does not
+$("search").addEventListener("input", (e) => { if (e.inputType) searchTyped = true; else if (!searchTyped) { $("search").value = ""; } });
+setInterval(() => {
+  if (!searchTyped && $("search").value) { $("search").value = ""; onSearch(); }
+}, 1000);
 $("search").addEventListener("input", onSearch);
 $("search").addEventListener("focus", renderSearchResults);
 $("search").addEventListener("keydown", (e) => {
@@ -925,7 +935,7 @@ document.addEventListener("click", (e) => {
 });
 // "/" jumps to the search box
 document.addEventListener("keydown", (e) => {
-  if (e.key === "/" && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) { e.preventDefault(); $("search").focus(); }
+  if (e.key === "/" && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) { e.preventDefault(); $("search").removeAttribute("readonly"); $("search").focus(); }
 });
 
 // the page redraws every few seconds, so the highlight is put back after each redraw
