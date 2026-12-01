@@ -61,6 +61,8 @@ def describe_device(ua):
 
 
 APP_DIR = os.path.join(os.path.dirname(BASE), "android")    # D:\claude\android
+if not os.path.isdir(APP_DIR):      # website: deploy_online.py puts the newest APK in ./android
+    APP_DIR = os.path.join(BASE, "android")
 
 
 def latest_app():
