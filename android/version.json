@@ -1,1 +1,1 @@
-{"versionCode": 19, "versionName": "3.7", "file": "Al-Nisour-Monitor-v3.7.apk", "notes": "Fixes: cards no longer cut off at the edge, English names line up correctly in Arabic, mixed Arabic/English text reads right, map names don't overlap, password field font, light-mode switches."}
+{"versionCode": 20, "versionName": "3.8", "file": "Al-Nisour-Monitor-v3.8.apk", "notes": "Finds the cloud server (alnisour-monitor.onrender.com) by itself, from any network. AR|EN and dark/light buttons next to the bell."}
