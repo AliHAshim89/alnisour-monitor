@@ -1,1 +1,1 @@
-{"versionCode": 20, "versionName": "3.8", "file": "Al-Nisour-Monitor-v3.8.apk", "notes": "Finds the cloud server (alnisour-monitor.onrender.com) by itself, from any network. AR|EN and dark/light buttons next to the bell."}
+{"versionCode": 21, "versionName": "3.9", "file": "Al-Nisour-Monitor-v3.9.apk", "notes": "Speed test now runs on the phone itself (its own network) and saves results to the monitor with the ISP and city."}
