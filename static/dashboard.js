@@ -10,7 +10,8 @@
   if (!tab) return;
 
   const BUILT_IN = { summary: L("Summary tiles", "مربعات الملخص"), predict: L("Failure prediction", "توقع الأعطال"),
-                     devices: L("Devices", "الأجهزة"), problems: L("Problems", "المشاكل") };
+                     devices: L("Devices", "الأجهزة"), problems: L("Problems", "المشاكل"),
+                     "id:health-card": L("Network health score", "درجة صحة الشبكة") };
   const WIDGETS = {
     fuel: { name: L("⛽ Fuel cost this month", "⛽ كلفة الكاز هذا الشهر"), url: "/api/fuel", draw: (d) => `
       <div class="dw-big">${Math.round(d.total.fuel_cost).toLocaleString("en-US")} <small>${L("IQD", "د.ع")}</small></div>

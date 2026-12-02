@@ -22,6 +22,7 @@ import cloud
 import events
 import incidents
 import inetq
+import insights
 import inventory
 import netclients
 import ops
@@ -38,7 +39,9 @@ def setup(monitor, db, tunnel):
     ssl_watch, inc = sslcheck.SslWatch(monitor, db), incidents.Incidents(monitor, db)
     flap, inv, topo = ops.Flapping(monitor), inventory.Inventory(monitor, db), inventory.Topology(monitor)
     ctx.update(monitor=monitor, db=db, tunnel=tunnel, lan=lan, events=ev, quality=quality, traffic=traffic,
-               ssl=ssl_watch, incidents=inc, flap=flap, inventory=inv, topology=topo)
+               ssl=ssl_watch, incidents=inc, flap=flap, inventory=inv, topology=topo,
+               path=insights.Path(monitor), weather=insights.Weather())
+    threading.Thread(target=slow_loop, daemon=True).start()
     monitor.problem_sources = getattr(monitor, "problem_sources", []) + [lan.problems, ev.problems, quality.problems,
                                                                          ssl_watch.problems, flap.problems, inv.problems]
     monitor.parent_sources = getattr(monitor, "parent_sources", []) + [flap.parents]
@@ -66,6 +69,18 @@ def live_loop():
             print("Live loop:", e)
         n += 1
         time.sleep(max(0.05, 1 - (time.time() - now)))
+
+
+def slow_loop():
+    """Internet path (traceroute, every 10 minutes) and the weather (every 15 minutes)."""
+    while True:
+        try:
+            if not ctx["monitor"].config.get("paused"):
+                ctx["weather"].tick()
+                ctx["path"].tick(cloud.ROLE != "server")
+        except Exception as e:
+            print("Path / weather:", e)
+        time.sleep(30)
 
 
 def quality_loop():
@@ -128,6 +143,14 @@ def handle_open_post(handler, path, data):
                 tr.pushed[dev_id] = now
                 tr.add_sample(dev_id, clean, now)
         return {"ok": True, "watch": [d for d in tr.watched() if d in real]}, 200
+    if path == "/api/agent/path":           # {"hops": [{"hop", "ip", "rtt", "loss"}]}
+        hops = [{"hop": int(h.get("hop", i + 1)), "ip": str(h.get("ip") or "")[:40] or None,
+                 "rtt": float(h["rtt"]) if isinstance(h.get("rtt"), (int, float)) else None,
+                 "loss": int(h.get("loss", 0)) if isinstance(h.get("loss"), (int, float)) else 0}
+                for i, h in enumerate((data.get("hops") or [])[:30]) if isinstance(h, dict)]
+        if hops:
+            ctx["path"].save(hops, "pc")
+        return {"ok": True}, 200
     if path == "/api/agent/topology":       # {"devices": {device: [neighbors]}}
         for dev_id, nb in (data.get("devices") or {}).items():
             if dev_id in real and isinstance(nb, list):
@@ -433,6 +456,12 @@ API = [
     ("GET", "/api/incident", "Reports", "One incident: timeline, related alerts, report and notes.", "حادثة وحدة: التسلسل، التنبيهات المرتبطة، التقرير والملاحظات.", {"id": 12}, False),
     ("POST", "/api/incident", "Reports", "Write the cause, fix, prevention, impact or add a note.", "كتابة السبب، الحل، الوقاية، التأثير أو إضافة ملاحظة.",
      {"id": 12, "cause": "…", "fix": "…", "prevention": "…", "impact": "…", "state": "closed", "note": "…"}, False),
+    ("GET", "/api/path", "Internet", "Internet path hop by hop (traceroute to Google DNS every 10 min); slow hops marked.",
+     "مسار الإنترنت قفزة بقفزة (traceroute لـ Google DNS كل 10 دقائق)؛ القفزات البطيئة معلّمة.", None, False),
+    ("GET", "/api/health", "Monitoring", "Network health score 0-100 per site and overall, with the reasons.",
+     "درجة صحة الشبكة من 0 إلى 100 لكل موقع وللكل، مع الأسباب.", None, False),
+    ("GET", "/api/weather", "Power", "Real weather of every province next to the hottest device and the power source.",
+     "الطقس الحقيقي لكل محافظة جنب أحر جهاز ومصدر الكهرباء.", None, False),
     ("GET", "/api/inventory", "Devices", "Inventory of every device: serial, model, firmware, warranty, end of life.",
      "جرد كل جهاز: الرقم التسلسلي، الموديل، النظام، الضمان، نهاية العمر.", None, False),
     ("POST", "/api/inventory", "Devices", "Change a device's inventory fields.", "تعديل بيانات جرد جهاز.",
@@ -509,6 +538,12 @@ def handle_get(path, q, user):
         return ctx["traffic"].public(q.get("device", "")), 200
     if path == "/api/ssl":
         return ctx["ssl"].public(), 200
+    if path == "/api/path":
+        return ctx["path"].public(), 200
+    if path == "/api/health":
+        return insights.health(ctx["monitor"], ctx["db"], ctx["lan"], ctx["quality"]), 200
+    if path == "/api/weather":
+        return ctx["weather"].public(ctx["monitor"], ctx["monitor"].sites()), 200
     if path == "/api/inventory":
         return ctx["inventory"].all(), 200
     if path == "/api/topology":

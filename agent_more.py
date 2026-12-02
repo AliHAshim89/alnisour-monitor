@@ -13,6 +13,7 @@ import urllib.request
 
 import events
 import inetq
+import insights
 import inventory
 import netclients
 import traffic
@@ -111,6 +112,11 @@ def push(url, key, cfg, results):
             post(url, key, "/api/agent/inet", {"results": inetq.measure_all()})
         except Exception as e:
             print(stamp, " Could not send the internet quality:", e)
+    if due("path", 600):
+        try:
+            post(url, key, "/api/agent/path", {"hops": insights.traceroute()})
+        except Exception as e:
+            print(stamp, " Could not send the internet path:", e)
     if due("discovery", 3600):
         devs = [d for d in real_devices(cfg, ("mikrotik", "cisco", "switch", "router")) if (results.get(d["id"]) or {}).get("reachable")]
         if devs:
