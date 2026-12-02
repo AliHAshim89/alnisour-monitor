@@ -53,9 +53,18 @@ class Dispatcher:
 
     # ---- sending and finishing
 
+    def risk_target(self, cfg, target):
+        """Preventive visit: a device the prediction says will fail soon ("risk:<device id>")."""
+        i = next((i for i in self.m.predictor.items if "risk:" + i["device"] == target and i["risk"] >= 25), None)
+        d = next((d for d in cfg.get("devices", []) if i and d["id"] == i["device"]), None)
+        if not d:
+            return None
+        return {"target": target, "device": d["id"], "site": i["site"], "cable": i["cable"], "kind": "preventive",
+                "label": d["name"]}
+
     def dispatch(self, target, by, now, cfg=None):
         cfg = cfg or self.m.config
-        t = self.targets(cfg).get(target)
+        t = self.targets(cfg).get(target) or self.risk_target(cfg, target)
         if not t:
             return None, "Nothing to repair there any more"
         with self.lock:
@@ -104,7 +113,11 @@ class Dispatcher:
             dev = j["device"]
             self.m.sim.inject(dev, "clear", 0, now)
             self.m.degrade.repair(dev, now)
-            self.m.db.audit("technician", "repaired device", j["label"])
+            # the old (worn-out) readings no longer say anything about the new part: learn again from now
+            self.m.db.set_kv("repaired:" + dev, now)
+            self.m.predictor.next_run = 0
+            self.m.db.audit("technician", "preventive maintenance" if j["kind"] == "preventive" else "repaired device",
+                            j["label"])
         self.m.wake_event.set()
 
     def public(self, cfg, now):

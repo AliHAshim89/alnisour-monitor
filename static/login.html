@@ -10,7 +10,8 @@
   <meta name="theme-color" content="#3a49a4">
   <link rel="stylesheet" href="style.css?v=20261201193615">
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&family=IBM+Plex+Sans+Arabic:wght@400;600&display=swap" rel="stylesheet">
-  <script src="i18n.js?v=20261201193615"></script>
+  <script src="i18n.js?v=20261202060000"></script>
+  <script src="addons-i18n.js?v=20261202060000"></script>
 </head>
 <body class="login-page">
   <!-- a real form with name + autocomplete, so the browser offers to save the password -->
@@ -21,6 +22,8 @@
     <label for="username">Username<input type="text" id="username" name="username" autocomplete="username"
       autocapitalize="none" spellcheck="false" required autofocus></label>
     <label for="password">Password<input type="password" id="password" name="password" autocomplete="current-password" required></label>
+    <label for="code" id="code-row" hidden>Code from Google Authenticator<input type="text" id="code" name="code"
+      inputmode="numeric" autocomplete="one-time-code" maxlength="14" placeholder="123456"></label>
     <label class="remember"><input type="checkbox" id="remember" name="remember" checked> Remember me for 30 days</label>
     <button class="btn" type="submit">Log in</button>
     <button class="link-btn" type="button" id="lang-btn">🌐 عربي</button>
@@ -31,16 +34,24 @@
       e.preventDefault();
       const r = await fetch("/api/login", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username: username.value.trim(), password: password.value, remember: remember.checked }),
+        body: JSON.stringify({ username: username.value.trim(), password: password.value, remember: remember.checked,
+                               code: code.value.trim() }),
       });
       if (r.ok) {
         // tell the browser the login worked, so it shows "Save password?"
         if (window.PasswordCredential) {
           try { await navigator.credentials.store(new PasswordCredential(e.target)); } catch (err) {}
         }
-        location.href = "/";
+        // back to the page that was opened before logging in (e.g. a device QR label), only on this site
+        const next = new URLSearchParams(location.search).get("next") || "";
+        location.href = /^\/(?![\/\\])/.test(next) ? next : "/";
       } else {
-        document.getElementById("login-error").textContent = (await r.json()).error;
+        const res = await r.json();
+        if (res.need_code) {          // 2-step login: ask for the code from the phone
+          document.getElementById("code-row").hidden = false;
+          code.focus();
+        }
+        document.getElementById("login-error").textContent = t(res.error);
       }
     });
   </script>

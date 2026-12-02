@@ -217,6 +217,7 @@
     "Logged in": "دخل", "Wrong password": "كلمة سر غلط", "Unknown device": "جهاز غير معروف",
     "(this PC)": "(هذه الحاسبة)", "(local network)": "(الشبكة المحلية)", "(internet)": "(الإنترنت)",
     "Camera URL: http://ip/video.mjpg": "رابط الكاميرا: http://ip/video.mjpg",
+    "Password must be at least 8 characters": "كلمة السر لازم تكون 8 حروف أو أكثر",
     "Likely cause:": "السبب على الأغلب:", "device affected": "جهاز متأثر", "devices affected": "أجهزة متأثرة",
     "🧭 Root cause": "🧭 سبب العطل", "Affected:": "المتأثرة:",
   });
@@ -252,7 +253,10 @@
     // battery line on the Power tab: "🔋 On battery · simulated · full battery lasts 3 h", "⏳ ~2h 45m left"
     [/^🔋 On battery · /g, "🔋 على البطارية · "], [/^⚡ Charging · /g, "⚡ يشحن · "], [/^Battery full · /g, "البطارية ممتلئة · "],
     [/ · simulated · /g, " · محاكاة · "], [/ · estimated · /g, " · تقديري · "], [/ · from UPS · /g, " · من الـ UPS · "],
-    [/full battery lasts ([\d.]+) h$/g, "البطارية المليانة تكفي $1 ساعة"], [/(\d+)m left$/g, "$1د متبقية"], [/(د) left$/g, "$1 متبقية"],
+    [/full battery lasts ([\d.]+) h$/g, "البطارية المليانة تكفي $1 ساعة"],
+    // the ready-made site devices: "Baghdad Main" -> "وطنية بغداد", "Basra Core Switch" -> "سويچ البصرة الرئيسي"
+    [/^(Al-Nisour|Baghdad|Samarra|Basra|Mosul|Erbil|Najaf|Karbala) (Main|Generator|Core Switch)$/g,
+     (m, city, kind) => kind === "Core Switch" ? `سويچ ${CITIES[city]} الرئيسي` : `${kind === "Main" ? "وطنية" : "مولدة"} ${CITIES[city]}`], [/(\d+)m left$/g, "$1د متبقية"], [/(د) left$/g, "$1 متبقية"],
   ];
 
   function tr(text) {
@@ -282,6 +286,8 @@
   }
 
   window.t = (en) => (lang === "ar" && AR[en]) || en;      // for code that builds text itself
+  window.trText = (text) => (lang === "ar" ? tr(text) : text);    // a whole sentence, e.g. a problem name
+  window.addAR = (words, parts) => { Object.assign(AR, words); AR_PARTS.push(...(parts || [])); };   // more texts from other files
   const CITIES = { "Al-Nisour": "النسور", Baghdad: "بغداد", Samarra: "سامراء", Basra: "البصرة", Mosul: "الموصل",
                    Erbil: "أربيل", Najaf: "النجف", Karbala: "كربلاء" };
   window.siteName = (s) => (lang === "ar" && CITIES[s]) || s;

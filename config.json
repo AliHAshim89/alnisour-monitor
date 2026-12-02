@@ -19,8 +19,7 @@
       "enabled": false
     },
     "ntfy": {
-      "enabled": false,
-      "topic": "Al-Nisour-Monitor"
+      "enabled": false
     },
     "ack_reminder_minutes": 5,
     "notify_logins": false,

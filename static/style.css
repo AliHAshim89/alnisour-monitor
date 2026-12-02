@@ -130,6 +130,8 @@ td.wrap { white-space: normal; }
 .grid-form label { color: var(--muted); font-size: 13px; }
 input[type=text], input[type=number], input[type=password] { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 3px; padding: 6px 8px; margin-top: 4px; font-size: 14px; }
 .settings-table td { padding: 4px 6px; }
+/* wide device list: scrolls inside its panel instead of spilling past the edge (seen in Arabic) */
+.settings-table { display: block; max-width: 100%; overflow-x: auto; }
 .sim-tag { display: inline-block; font-size: 10px; font-weight: 700; letter-spacing: .5px; padding: 1px 5px; border-radius: 3px; background: var(--panel-2); color: var(--muted); border: 1px solid var(--border); vertical-align: middle; }
 .icon-btn { background: none; border: 1px solid var(--border); color: var(--muted); border-radius: 3px; cursor: pointer; padding: 3px 8px; }
 .icon-btn:hover { color: var(--down); border-color: var(--down); }

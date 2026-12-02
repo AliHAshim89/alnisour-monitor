@@ -16,6 +16,7 @@ import urllib.parse
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import addons
 import alerts
 import builder
 import cloud
@@ -40,7 +41,8 @@ face = FaceWatcher(BASE, db, lambda: monitor.config)
 monitor.face = face
 tunnel = Tunnel(BASE, monitor, monitor.config.get("web_port", 8080),
                 fixed_url=monitor.config.get("public_url") if cloud.ROLE == "server" else None)
-failed_logins = {}      # ip -> [times of wrong passwords], to stop password guessing from the internet
+addons.setup(monitor, db, tunnel)
+failed_logins = {}      # ip ->[times of wrong passwords], to stop password guessing from the internet
 # Windows takes file types from the registry, where .js is sometimes "text/plain": set the right ones here
 for _ext, _type in ((".js", "text/javascript"), (".css", "text/css"), (".json", "application/json"),
                     (".svg", "image/svg+xml"), (".mp4", "video/mp4"), (".png", "image/png"), (".ico", "image/x-icon")):
@@ -48,7 +50,7 @@ for _ext, _type in ((".js", "text/javascript"), (".css", "text/css"), (".json", 
 
 # files anyone can open without logging in (the login page needs them)
 PUBLIC = {"/login.html", "/style.css", "/logo-64.png", "/logo-128.png", "/logo-180.png", "/logo-192.png",
-          "/logo-512.png", "/logo.jpg", "/logo.ico", "/manifest.json", "/sw.js", "/i18n.js"}
+          "/logo-512.png", "/logo.jpg", "/logo.ico", "/manifest.json", "/sw.js", "/i18n.js", "/addons-i18n.js"}
 
 
 def secrets_token():
@@ -145,7 +147,10 @@ class Handler(BaseHTTPRequestHandler):
         user = auth.user(self.token())
 
         if path == "/api/public-url":            # the current internet address (no login: the app needs it first)
-            return self.send_json(tunnel.status())
+            st = tunnel.status()
+            if not user:            # the bookmark holds the secret alert channel name: logged-in people only
+                st.pop("bookmark", None)
+            return self.send_json(st)
         # in-app updates for the Android app (no login, so it also works before signing in)
         if path == "/api/app/version":
             app = latest_app()
@@ -172,13 +177,17 @@ class Handler(BaseHTTPRequestHandler):
         if not path.startswith("/api/"):
             if path in PUBLIC:
                 return self.send_static(path)
-            if not user:
-                return self.redirect("/login.html")
+            if not user:        # after logging in, go back to what was opened (e.g. a device QR label)
+                nxt = self.path if self.path not in ("/", "/index.html") else ""
+                return self.redirect("/login.html" + ("?next=" + urllib.parse.quote(nxt, safe="") if nxt else ""))
             return self.send_static(path)
 
         if not user:
             return self.send_json({"error": "login required"}, 401)
         demo = monitor.config.get("demo_mode")
+        extra = addons.handle_get(path, q, user)        # fuel cost, 2-step login, QR labels, API docs
+        if extra:
+            return self.send_json(*extra)
 
         if path == "/api/me":
             return self.send_json({"username": user["username"], "role": user["role"],
@@ -284,6 +293,13 @@ class Handler(BaseHTTPRequestHandler):
             if len(recent) >= 5 and not ip.startswith("127."):   # 5 wrong passwords in 10 min: wait (not on this PC)
                 return self.send_json({"ok": False, "error": "Too many wrong passwords. Try again in 10 minutes."}, 429)
             username = str(data.get("username", "")).strip()[:40]
+            second = addons.login_second_step(self, username, str(data.get("password", "")), data.get("code"))
+            if second:                              # 2-step login: the code from the phone is missing or wrong
+                if data.get("code"):
+                    failed_logins[ip] = recent + [now]
+                    self.record_login(username + " (wrong 2-step code)", False)
+                    time.sleep(1)
+                return self.send_json(*second)
             token, life = auth.login(username, str(data.get("password", "")), bool(data.get("remember", True)))
             self.record_login(username, bool(token))
             if not token:
@@ -317,6 +333,9 @@ class Handler(BaseHTTPRequestHandler):
         user = auth.user(self.token())
         if not user:
             return self.send_json({"error": "login required"}, 401)
+        extra = addons.handle_post(url.path, data, user)
+        if extra:
+            return self.send_json(*extra)
         if url.path == "/api/notifications/read":   # {"ids": [..]} or {"all": true}
             ids = data.get("ids") or []
             if data.get("all"):
@@ -360,8 +379,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({"ok": True})
         if url.path == "/api/password":
             password = str(data.get("password", ""))
-            if len(password) < 4:
-                return self.send_json({"ok": False, "error": "Password must be at least 4 characters"})
+            if len(password) < 8:
+                return self.send_json({"ok": False, "error": "Password must be at least 8 characters"})
             ok = auth.set_password(str(data.get("username", "")), password)
             if ok:
                 db.audit(user["username"], "changed password", f"for user {data.get('username')}")

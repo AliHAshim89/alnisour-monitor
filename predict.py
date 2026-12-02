@@ -216,9 +216,10 @@ class Degrader:
             metric = {"fiber": "rx", "heat": "temp", "flaps": "speed"}[s["kind"]]
             item = "" if metric == "temp" else "GigabitEthernet0/1"
             with self.db.lock, self.db.conn:
-                self.db.conn.execute("DELETE FROM history WHERE demo=? AND device=? AND metric=? AND item=? AND clock>=?",
-                                     (int(demo), dev["id"], metric, item, since))
-                if s["kind"] == "flaps":
+                if s["kind"] != "flaps":     # flaps: the extra drops are added on top of the normal ones
+                    self.db.conn.execute("DELETE FROM history WHERE demo=? AND device=? AND metric=? AND item=? AND clock>=?",
+                                         (int(demo), dev["id"], metric, item, since))
+                else:
                     self.db.conn.execute("DELETE FROM history WHERE demo=? AND device=? AND metric='latency' AND clock>=?",
                                          (int(demo), dev["id"], since))
             rows, t = [], since
@@ -230,7 +231,8 @@ class Degrader:
                 elif s["kind"] == "heat" and not v.get("down"):
                     rows.append((int(demo), dev["id"], "temp", "", t, v["temp"]))
                 elif s["kind"] == "flaps":
-                    rows.append((int(demo), dev["id"], "speed", port, t, 100 if v["speed_drop"] else 1000))
+                    if v["speed_drop"]:
+                        rows.append((int(demo), dev["id"], "speed", port, t, 100))
                     rows.append((int(demo), dev["id"], "latency", "", t,
                                  round(2 + self._rand("lat", int(t)) * 9 + v["latency_add"], 1)))
                     if v["down"]:
@@ -279,7 +281,9 @@ class Predictor:
 
     def events(self, d, demo, now):
         """Short link drops (back within 10 min), port speed drops and long outages in the last 2 days."""
-        ups = self.db.history(demo, d["id"], "up", now - 2 * DAY)
+        # after a technician's visit the old drops / outages no longer count
+        start = max(now - 2 * DAY, float(self.db.get_kv("repaired:" + d["id"]) or 0))
+        ups = self.db.history(demo, d["id"], "up", start)
         flaps, long_downs = [], 0
         for i in range(1, len(ups)):
             if ups[i - 1][2] and not ups[i][2]:
@@ -290,11 +294,13 @@ class Predictor:
                     long_downs += 1
         drops = set()
         if "ports" in d.get("checks", []):
-            speeds = self.db.history(demo, d["id"], "speed", now - 2 * DAY)
+            speeds = self.db.history(demo, d["id"], "speed", start)
             best = {}
             for item, _, v in speeds:
                 best[item] = max(best.get(item, 0), v)
-            drops = {int(t // 300) for item, t, v in speeds if v < best[item] * 0.5}
+            # the uplink is the fastest port (Gi0/1 on a switch, ether1 on a MikroTik): that is the one that matters
+            up_port = min(best, key=lambda p: (-best[p], p)) if best else None
+            drops = {int(t // 300) for item, t, v in speeds if item == up_port and v < best[item] * 0.5}
         ev = sorted(flaps + [b * 300 for b in drops])
         return {"events": ev, "n24": sum(t >= now - DAY for t in ev),
                 "n0": sum(now - 2 * DAY <= t < now - DAY for t in ev), "long": long_downs}

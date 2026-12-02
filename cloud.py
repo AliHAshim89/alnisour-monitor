@@ -25,13 +25,26 @@ import auth
 ROLE = os.environ.get("NETMONITOR_ROLE", "")     # "server" on the website, "" on the PC
 
 
-def agent_key(link_key):
-    return hmac.new(bytes.fromhex(link_key), b"agent-push", hashlib.sha256).hexdigest()
+def agent_key(agent_secret):
+    return hmac.new(bytes.fromhex(agent_secret), b"agent-push", hashlib.sha256).hexdigest()
 
 
 def agent_key_ok(given, cfg):
-    link = cfg.get("link_key", "")
-    return bool(re.fullmatch(r"[0-9a-f]{64}", link)) and hmac.compare_digest(str(given), agent_key(link))
+    # its own secret, not link_key: every logged-in phone (also a viewer) gets link_key to check address messages,
+    # and a viewer must not be able to send made-up device data to the website
+    sec = cfg.get("agent_secret", "")
+    return bool(re.fullmatch(r"[0-9a-f]{64}", sec)) and hmac.compare_digest(str(given), agent_key(sec))
+
+
+def ensure_agent_secret(config_path):
+    """On the PC: the agent's secret in config.json (made once). The website gets it as AGENT_SECRET."""
+    with open(config_path, encoding="utf-8") as f:
+        cfg = json.load(f)
+    if not re.fullmatch(r"[0-9a-f]{64}", cfg.get("agent_secret", "")):
+        cfg["agent_secret"] = secrets.token_hex(32)
+        with open(config_path, "w", encoding="utf-8") as f:
+            json.dump(cfg, f, indent=2, ensure_ascii=False)
+    return cfg["agent_secret"]
 
 
 def apply_env(config_path):
@@ -49,7 +62,18 @@ def apply_env(config_path):
     if re.fullmatch(r"[0-9a-f]{64}", link):
         cfg["link_key"] = link
     else:
-        print("LINK_KEY is missing: the PC agent and the Android app link will not work")
+        print("LINK_KEY is missing: the Android app link will not work")
+    sec = os.environ.get("AGENT_SECRET", "").strip().lower()
+    if re.fullmatch(r"[0-9a-f]{64}", sec):
+        cfg["agent_secret"] = sec
+    else:
+        print("AGENT_SECRET is missing: the PC agent (real devices) cannot send data")
+    # the alert channel names are secret too (anyone who knows one can read the alerts): not in the public files
+    al = cfg.setdefault("alerts", {})
+    if os.environ.get("NTFY_TOPIC"):
+        al.setdefault("ntfy", {})["topic"] = os.environ["NTFY_TOPIC"].strip()
+    if os.environ.get("ESCALATION_TOPIC"):
+        al["escalation_topic"] = os.environ["ESCALATION_TOPIC"].strip()
     try:        # USERS: the PC's users list (hashed passwords), so the same passwords work on the website
         users = [u for u in json.loads(os.environ.get("USERS", "[]"))
                  if {"username", "role", "salt", "hash"} <= set(u)]

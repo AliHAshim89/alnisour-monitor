@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>QR labels · Al-Nisour Monitor</title>
+  <link rel="icon" type="image/png" href="logo-64.png">
+  <link rel="stylesheet" href="style.css">
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&family=IBM+Plex+Sans+Arabic:wght@400;600&display=swap" rel="stylesheet">
+  <script src="i18n.js"></script>
+  <script>try { document.documentElement.dataset.theme = localStorage.getItem("theme") || "dark"; } catch (e) {}</script>
+  <style>
+    body { padding: 20px; }
+    .bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; }
+    .sheet { display: grid; grid-template-columns: repeat(auto-fill, 74mm); gap: 6mm; }
+    /* one label: always white with black print, like the sticker it becomes */
+    .label { width: 74mm; height: 40mm; background: #fff; color: #111; border: 1px dashed #999; border-radius: 2mm;
+             display: flex; gap: 3mm; padding: 3mm; box-sizing: border-box; break-inside: avoid; }
+    .label .qr { width: 34mm; height: 34mm; flex: none; }
+    .label .qr svg { width: 100%; height: 100%; }
+    .label .txt { display: flex; flex-direction: column; min-width: 0; font-family: Manrope, "IBM Plex Sans Arabic", sans-serif; }
+    .label .brand { display: flex; align-items: center; gap: 4px; font-size: 7pt; color: #444; }
+    .label .brand img { width: 12px; height: 12px; }
+    .label .name { font-weight: 800; font-size: 11pt; line-height: 1.15; margin-top: 2mm; overflow-wrap: anywhere; }
+    .label .ip { font: 600 9pt "JetBrains Mono", monospace; margin-top: 1mm; }
+    .label .meta { font-size: 7.5pt; color: #444; margin-top: auto; }
+    @media print {
+      body { padding: 0; background: #fff !important; }
+      .bar { display: none; }
+      .label { border-color: #ccc; }
+      @page { margin: 8mm; }
+    }
+  </style>
+</head>
+<body>
+  <div class="bar">
+    <b id="title">QR labels</b>
+    <select id="site"></select>
+    <button class="btn" id="print">🖨️ Print</button>
+    <span class="muted small-text" id="hint"></span>
+  </div>
+  <div class="sheet" id="sheet"></div>
+  <script src="addons-i18n.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+  <script>
+    const AR = window.LANG === "ar", L = (en, ar) => (AR ? ar : en);
+    const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    const params = new URLSearchParams(location.search);
+    document.getElementById("title").textContent = L("🏷️ QR labels", "🏷️ ملصقات QR");
+    document.getElementById("print").textContent = L("🖨️ Print", "🖨️ طباعة");
+    document.getElementById("print").onclick = () => print();
+    let data = null;
+
+    function draw() {
+      const site = document.getElementById("site").value;
+      const one = params.get("device");
+      const list = data.devices.filter((d) => (one ? d.id === one : !site || d.site === site));
+      const base = data.base_url || location.origin;
+      document.getElementById("hint").textContent = data.base_url
+        ? L(`Scanning opens the device page on ${base}`, `المسح يفتح صفحة الجهاز على ${base}`)
+        : L("No internet address yet: the QR opens this PC's address (works on the same network only)",
+            "ماكو عنوان إنترنت بعد: الـ QR يفتح عنوان هذه الحاسبة (يشتغل بنفس الشبكة بس)");
+      document.getElementById("sheet").innerHTML = list.map((d) => {
+        let svg = "";
+        try {
+          const q = qrcode(0, "M");
+          q.addData(`${base}/?device=${encodeURIComponent(d.id)}`);
+          q.make();
+          svg = q.createSvgTag({ cellSize: 4, margin: 1, scalable: true });
+        } catch (e) { svg = "QR?"; }
+        return `<div class="label"><div class="qr">${svg}</div><div class="txt">
+          <div class="brand"><img src="logo-64.png" alt="">Al-Nisour Monitor</div>
+          <div class="name">${esc(d.name)}</div><div class="ip" dir="ltr">${esc(d.ip)}</div>
+          <div class="meta">${esc(window.siteName ? siteName(d.site) : d.site)} · ${esc(d.type)}<br>${L("Scan for live status", "امسح لتشوف الحالة الحية")}</div></div></div>`;
+      }).join("") || `<p class="muted">${L("No devices", "ماكو أجهزة")}</p>`;
+    }
+
+    fetch("/api/labels").then((r) => r.json()).then((d) => {
+      data = d;
+      const sites = [...new Set(d.devices.map((x) => x.site))];
+      const sel = document.getElementById("site");
+      sel.innerHTML = `<option value="">${L("All sites", "كل المواقع")}</option>` +
+        sites.map((s) => `<option value="${esc(s)}">${esc(window.siteName ? siteName(s) : s)}</option>`).join("");
+      sel.hidden = !!params.get("device");
+      sel.onchange = draw;
+      draw();
+    });
+  </script>
+</body>
+</html>
