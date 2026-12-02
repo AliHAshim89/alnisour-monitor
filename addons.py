@@ -17,11 +17,13 @@ import struct
 import threading
 import time
 
+import alerts
 import cloud
 import events
 import incidents
 import inetq
 import netclients
+import ops
 import sslcheck
 import traffic as trafficmod
 from auth import hash_password
@@ -33,10 +35,12 @@ def setup(monitor, db, tunnel):
     lan = netclients.Lan(monitor, db)
     ev, quality, traffic = events.Events(monitor, db), inetq.Quality(monitor, db), trafficmod.Traffic(monitor, db)
     ssl_watch, inc = sslcheck.SslWatch(monitor, db), incidents.Incidents(monitor, db)
+    flap = ops.Flapping(monitor)
     ctx.update(monitor=monitor, db=db, tunnel=tunnel, lan=lan, events=ev, quality=quality, traffic=traffic,
-               ssl=ssl_watch, incidents=inc)
+               ssl=ssl_watch, incidents=inc, flap=flap)
     monitor.problem_sources = getattr(monitor, "problem_sources", []) + [lan.problems, ev.problems, quality.problems,
-                                                                         ssl_watch.problems]
+                                                                         ssl_watch.problems, flap.problems]
+    monitor.parent_sources = getattr(monitor, "parent_sources", []) + [flap.parents]
     threading.Thread(target=lan.run, daemon=True).start()
     if cloud.ROLE != "server":
         ev.listen()                         # Syslog UDP 514 + SNMP traps UDP 162 on this PC
@@ -421,6 +425,15 @@ API = [
     ("GET", "/api/incident", "Reports", "One incident: timeline, related alerts, report and notes.", "حادثة وحدة: التسلسل، التنبيهات المرتبطة، التقرير والملاحظات.", {"id": 12}, False),
     ("POST", "/api/incident", "Reports", "Write the cause, fix, prevention, impact or add a note.", "كتابة السبب، الحل، الوقاية، التأثير أو إضافة ملاحظة.",
      {"id": 12, "cause": "…", "fix": "…", "prevention": "…", "impact": "…", "state": "closed", "note": "…"}, False),
+    ("GET", "/api/mttr", "Reports", "MTTA / MTTR: average time to acknowledge and to repair (overall, per severity, worst hosts).",
+     "MTTA / MTTR: معدل وقت الاستلام ووقت الإصلاح (الكل، حسب الخطورة، أسوأ الأجهزة).", {"days": 30}, False),
+    ("GET", "/api/handover", "Reports", "End-of-shift summary: new, fixed and still-open problems, notes, devices down.",
+     "ملخص نهاية الشفت: المشاكل الجديدة والمحلولة والمفتوحة، الملاحظات، الأجهزة الطافية.", {"hours": 8}, False),
+    ("POST", "/api/handover", "Reports", "Save the handover note (and send it to the phone).", "حفظ ملاحظة التسليم (وإرسالها للموبايل).",
+     {"hours": 8, "note": "…", "send": True}, False),
+    ("GET", "/api/flapping", "Monitoring", "Devices / ports going down and up again and again right now.", "الأجهزة / المنافذ اللي دا تطفى وتشتغل هسه.", None, False),
+    ("POST", "/api/flap/demo", "Monitoring", "Demo: a flapping port on a simulated device.", "تجربة: منفذ متذبذب على جهاز وهمي.",
+     {"device": "cisco2960", "port": "FastEthernet0/7"}, True),
     ("GET", "/api/dashboard", "Settings", "This user's dashboard layout.", "ترتيب لوحة التحكم لهذا المستخدم.", None, False),
     ("POST", "/api/dashboard", "Settings", "Save or reset this user's dashboard layout.", "حفظ أو إرجاع ترتيب لوحة التحكم.", {"layout": {}, "reset": False}, False),
     ("GET", "/api/report", "Reports", "Daily / weekly report data.", "بيانات التقرير اليومي / الأسبوعي.", {"date": "2026-12-01", "days": 1}, False),
@@ -478,6 +491,12 @@ def handle_get(path, q, user):
         return ctx["traffic"].public(q.get("device", "")), 200
     if path == "/api/ssl":
         return ctx["ssl"].public(), 200
+    if path == "/api/mttr":
+        return ops.mttr(ctx["db"], ctx["monitor"].config.get("demo_mode"), min(max(int(q.get("days", "30")), 1), 365)), 200
+    if path == "/api/handover":
+        return ops.handover(ctx["monitor"], ctx["db"], ctx["incidents"], ctx["lan"], min(max(float(q.get("hours", "8")), 1), 72)), 200
+    if path == "/api/flapping":
+        return {"items": [{"device": d, "port": p, "changes": len(t)} for (d, p), t in ctx["flap"].flapping().items()]}, 200
     if path == "/api/incidents":
         return ctx["incidents"].listing(), 200
     if path == "/api/incident":
@@ -498,6 +517,34 @@ def handle_post(path, data, user):
     if path.startswith("/api/2fa/"):
         r = twofa_post(path, data, user)
         return (r, 200) if r is not None else ({"error": "not found"}, 404)
+    if path == "/api/handover":             # {"hours", "note", "send": bool}: save the handover (and send it to the phone)
+        mon = ctx["monitor"]
+        hours = min(max(float(data.get("hours", 8)), 1), 72)
+        summary = ops.handover(mon, ctx["db"], ctx["incidents"], ctx["lan"], hours)
+        item = ops.save_handover(ctx["db"], user["username"], str(data.get("note", "")), summary)
+        ctx["db"].audit(user["username"], "shift handover", f"{len(summary['still_open'])} still open")
+        sent = None
+        if data.get("send"):
+            text = (f"🔁 Shift handover by {user['username']} ({hours:g} h)\n"
+                    f"New problems: {len(summary['opened'])} · fixed: {len(summary['resolved'])} · still open: {len(summary['still_open'])}\n"
+                    + "".join(f"• {p['host']}: {p['name']}\n" for p in summary["still_open"][:8])
+                    + (f"📝 {item['note']}" if item["note"] else ""))
+            try:
+                alerts.notify_now(mon.load_config(), text)
+                sent = True
+            except Exception:
+                sent = False
+        return {"ok": True, "saved": item, "sent": sent}, 200
+    if path == "/api/flap/demo":            # {"device", "port"}: demo on a simulated device
+        if user["role"] != "admin":
+            return {"error": "Only the admin can change settings"}, 403
+        dev = next((d for d in ctx["monitor"].config.get("devices", []) if d["id"] == data.get("device")), None)
+        if not dev or not monitor_is_simulated(dev):
+            return {"ok": False, "error": "Only on simulated devices"}, 200
+        ctx["flap"].demo(dev["id"], str(data.get("port", ""))[:40], time.time())
+        ctx["monitor"].wake_event.set()
+        ctx["db"].audit(user["username"], "simulated flapping", f"{dev['name']} {data.get('port', '')}")
+        return {"ok": True}, 200
     if path == "/api/dashboard":            # {"layout": {...}} saves this user's dashboard; {"reset": true} forgets it
         key = "dash:" + user["username"]
         layout = None if data.get("reset") else data.get("layout")

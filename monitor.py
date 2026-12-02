@@ -151,6 +151,11 @@ class Monitor:
         problems.update(builder.problems(cfg, SEVERITY))
         roots, parents, self.rca_info = rootcause.analyse(cfg, devices, results, problems, SEVERITY)
         problems.update(roots)
+        for source in getattr(self, "parent_sources", []):     # addons.py: e.g. down / up alerts under one flapping alert
+            try:
+                parents.update(source(problems))
+            except Exception as e:
+                print("Parent source failed:", e)
         self.sync_problems(demo, problems, cfg, now, parents)
         self.remind_unacknowledged(demo, cfg, now)
         self.weekly_report(cfg, now)

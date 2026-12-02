@@ -23,6 +23,8 @@ window.addAR && window.addAR({
   [/^SSL certificate of (\S+) expires in (\d+) days/g, "شهادة SSL مال $1 تنتهي بعد $2 يوم"], [/^SSL certificate of (\S+) expired (\d+) days ago/g, "شهادة SSL مال $1 انتهت قبل $2 يوم"],
   [/^Domain name of (\S+) expires in (\d+) days/g, "النطاق $1 ينتهي بعد $2 يوم"], [/^Domain name of (\S+) expired (\d+) days ago/g, "النطاق $1 انتهى قبل $2 يوم"],
   [/^SSL certificate is not valid/g, "شهادة SSL غير صالحة"],
+  [/^Unstable \(flapping\): port (\S+) of (.+) went down and up (\d+) times in 10 minutes/g, "غير مستقر (متذبذب): المنفذ $1 بـ $2 طفى واشتغل $3 مرات بـ 10 دقائق"],
+  [/^Unstable \(flapping\): (.+) went down and up (\d+) times in 10 minutes/g, "غير مستقر (متذبذب): $1 طفى واشتغل $2 مرات بـ 10 دقائق"],
   [/^Device event: /g, "حدث من الجهاز: "], [/^Bad internet quality to /g, "جودة إنترنت سيئة إلى "], [/% loss$/g, "% فقدان"],
   [/^Unknown device on the network: /g, "جهاز غير معروف على الشبكة: "], [/^Weak Wi-Fi signal: /g, "إشارة واي فاي ضعيفة: "],
   [/\(no name\)|\bno name\b/g, "بدون اسم"],

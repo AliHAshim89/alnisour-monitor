@@ -45,6 +45,7 @@
           <td>${fmtDuration((i.r_clock || now) - i.clock)}</td><td class="${STATE_CLS[i.state]}">${STATE[i.state] || i.state}${i.notes ? ` · 💬${i.notes}` : ""}</td>
           <td><button class="btn secondary sm" data-inc="${i.id}">${L("Open", "فتح")} ›</button></td></tr>`).join("")
         || `<tr><td colspan="8" class="empty">${L("No incidents", "ماكو حوادث")}</td></tr>`}</tbody></table></div>`;
+    if (window.drawMttrStrip) drawMttrStrip();        // MTTA / MTTR + handover button (panel.js)
   }
 
   async function openIncident(id) {

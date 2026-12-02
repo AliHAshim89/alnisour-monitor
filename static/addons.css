@@ -57,6 +57,46 @@ tr.lan-unknown td { background: color-mix(in srgb, var(--down) 10%, transparent)
 .dw-list li { margin-bottom: 4px; }
 .dw-list code { font-size: 11px; }
 
+/* panel.js: device front panel with port LEDs (always a dark metal box, like the real device) */
+.fp-wrap { overflow-x: auto; padding: 4px 0; }
+.fp-chassis { display: flex; align-items: center; gap: 18px; padding: 14px 18px; border-radius: 6px; min-width: max-content;
+  background: linear-gradient(180deg, #3b4350 0%, #2a3039 55%, #232830 100%); border: 1px solid #12151a;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 4px 14px rgba(0,0,0,.35); color: #d9dee6; }
+.fp-chassis.mikrotik { background: linear-gradient(180deg, #f2f3f5 0%, #d9dce1 100%); color: #222; border-color: #aab0b9; }
+.fp-left { display: flex; flex-direction: column; gap: 6px; min-width: 150px; font-size: 11px; }
+.fp-left b { font-size: 12px; letter-spacing: .3px; }
+.fp-sys { display: flex; gap: 10px; }
+.fp-sys span { display: flex; align-items: center; gap: 4px; font: 600 9px "JetBrains Mono", monospace; }
+.fp-console, .fp-usb { font: 600 9px "JetBrains Mono", monospace; border: 1px solid #5a6270; border-radius: 3px; padding: 3px 6px; width: max-content; color: #9fb4ff; }
+.fp-usb { color: #555; border-color: #999; }
+.fp-rows { display: flex; flex-direction: column; gap: 6px; }
+.fp-row { display: flex; gap: 12px; }
+.fp-row.single { gap: 6px; }
+.fp-group { display: flex; gap: 4px; }
+.fp-port { display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer; }
+.fp-port small { font: 600 9px "JetBrains Mono", monospace; opacity: .8; }
+.fp-jack { width: 24px; height: 19px; background: #0d0f12; border-radius: 2px; position: relative;
+  box-shadow: inset 0 0 0 2px #4b5361, inset 0 -6px 0 #1b1f25; }
+.fp-jack::after { content: ""; position: absolute; left: 7px; right: 7px; bottom: 0; height: 4px; background: #4b5361; }
+.fp-chassis.mikrotik .fp-jack { box-shadow: inset 0 0 0 2px #8d939c, inset 0 -6px 0 #1b1f25; }
+.fp-port.sfp .fp-jack { width: 28px; height: 12px; background: #15181d; box-shadow: inset 0 0 0 2px #6c7480; }
+.fp-port.sfp .fp-jack::after { display: none; }
+.fp-port:hover .fp-jack { box-shadow: inset 0 0 0 2px var(--accent); }
+.fp-uplinks { display: flex; gap: 8px; align-items: flex-start; padding-inline-start: 14px; border-inline-start: 1px solid #4b5361; }
+.fp-sfps { display: flex; gap: 8px; }
+.fp-led { display: inline-block; width: 8px; height: 5px; border-radius: 1px; background: #1a1d22; box-shadow: inset 0 0 0 1px #000; }
+.fp-led.on { background: #35e27a; box-shadow: 0 0 6px #35e27a; animation: fp-blink 1.3s infinite; }
+.fp-led.dim { background: #1f7a45; }
+.fp-led.warn { background: #f3a62b; box-shadow: 0 0 6px #f3a62b; }
+.fp-led.flap { background: #ff4d4d; box-shadow: 0 0 8px #ff4d4d; animation: fp-flap .5s linear infinite; }
+.fp-led.steady { animation: none; }
+.legend .fp-led { margin-inline-end: 5px; vertical-align: middle; }
+@keyframes fp-blink { 0%, 70% { opacity: 1; } 85% { opacity: .25; } 100% { opacity: 1; } }
+@keyframes fp-flap { 0%, 49% { opacity: 1; } 50%, 100% { opacity: .1; } }
+.sev-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-inline-end: 6px; background: var(--sev-3); }
+.sev-dot.sev-4 { background: var(--sev-4); } .sev-dot.sev-5 { background: var(--sev-5); }
+.ho-note { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 3px; padding: 8px; font: inherit; }
+
 /* incidents.js */
 .inc-row { cursor: pointer; }
 .inc-tl > div { display: flex; gap: 10px; align-items: baseline; padding: 6px 0; border-inline-start: 2px solid var(--border); padding-inline-start: 12px; }

@@ -30,6 +30,10 @@
       const rows = d.items.flatMap((s) => [[s.cert_days, s.host, "SSL"], [s.domain_days, s.domain, L("domain", "نطاق")]]).filter((x) => x[0] != null)
         .sort((a, b) => a[0] - b[0]).slice(0, 4);
       return `<ul class="dw-list">${rows.map(([days, h, k]) => `<li><b class="${days <= 7 ? "down" : days <= 30 ? "warn" : "up"}">${days} ${L("days", "يوم")}</b> · ${esc(h)} <span class="muted">(${k})</span></li>`).join("")}</ul>`; } },
+    mttr: { name: L("⏱️ MTTA / MTTR (30 days)", "⏱️ MTTA / MTTR (30 يوم)"), url: "/api/mttr?days=30", draw: (d) => `<div class="dw-row">
+      <div><b>${d.all.mtta != null ? fmtDuration(d.all.mtta) : "-"}</b><small class="muted">MTTA · ${L("to acknowledge", "للاستلام")}</small></div>
+      <div><b>${d.all.mttr != null ? fmtDuration(d.all.mttr) : "-"}</b><small class="muted">MTTR · ${L("to repair", "للإصلاح")}</small></div>
+      <div><b>${d.all.count}</b><small class="muted">${L("problems", "مشكلة")}</small></div></div>` },
     incidents: { name: L("🗂️ Incidents", "🗂️ الحوادث"), url: "/api/incidents", draw: (d) => `<div class="dw-row">
       <div><b class="down">${d.filter((i) => i.state === "open" || i.state === "investigating").length}</b><small class="muted">${L("open", "مفتوحة")}</small></div>
       <div><b class="warn">${d.filter((i) => i.state === "resolved").length}</b><small class="muted">${L("need a report", "تحتاج تقرير")}</small></div>
