@@ -235,12 +235,17 @@ function decorateOverview() {
 // ---------------------------------------------------------------- the technician
 
 const VAN = `<g class="tc-van-body">
-  <rect x="-30" y="-20" width="44" height="22" rx="3" class="tc-van-box"/>
-  <path d="M14 -14 h9 l7 8 v8 h-16 z" class="tc-van-box"/>
-  <path d="M16 -12 h6 l5 6 h-11 z" class="tc-van-win"/>
-  <rect x="-30" y="-8" width="60" height="4" class="tc-van-stripe"/>
-  <text x="-8" y="-11" text-anchor="middle" class="tc-van-txt">NOC</text>
-  <rect x="-6" y="-25" width="10" height="5" rx="2" class="tc-beacon"/>
+  <g class="tc-ladder"><rect x="-29" y="-20" width="2" height="8" class="tc-rack"/><rect x="-3" y="-20" width="2" height="8" class="tc-rack"/>
+    <rect x="-35" y="-23" width="44" height="1.6" class="tc-rail"/><rect x="-35" y="-19.6" width="44" height="1.6" class="tc-rail"/>
+    <path d="M-32 -22v3M-27 -22v3M-22 -22v3M-17 -22v3M-12 -22v3M-7 -22v3M-2 -22v3M3 -22v3M8 -22v3" class="tc-rung"/></g>
+  <rect x="-24" y="-16" width="9" height="5" rx="1" class="tc-bedbox"/><path d="M-11 -11 l2.5 -6 l2.5 6 z" class="tc-cone"/>
+  <path d="M-32 -12 H3 V0 H-32 z" class="tc-van-box"/>
+  <path d="M2 0 V-22 h12 l8 9 h6 q2 0 2 2 V0 z" class="tc-van-box"/>
+  <path d="M5 -20 h8 l6.5 7 H5 z" class="tc-van-win"/>
+  <rect x="-32" y="-8" width="35" height="2.2" class="tc-van-stripe"/><rect x="3" y="-8" width="27" height="2.2" class="tc-van-stripe"/>
+  <rect x="-32" y="-2.5" width="62" height="3" class="tc-sill"/>
+  <rect x="27.5" y="-11" width="2.5" height="2.5" rx=".6" class="tc-head"/><rect x="-32.5" y="-11" width="2" height="3" class="tc-tail"/>
+  <rect x="5" y="-25.5" width="9" height="3.5" rx="1.5" class="tc-beacon"/>
   <circle cx="-18" cy="3" r="5" class="tc-wheel"/><circle cx="20" cy="3" r="5" class="tc-wheel"/>
   <circle cx="-18" cy="3" r="2" class="tc-hub"/><circle cx="20" cy="3" r="2" class="tc-hub"/></g>`;
 
