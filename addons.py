@@ -22,6 +22,7 @@ import cloud
 import events
 import incidents
 import inetq
+import inventory
 import netclients
 import ops
 import sslcheck
@@ -35,11 +36,11 @@ def setup(monitor, db, tunnel):
     lan = netclients.Lan(monitor, db)
     ev, quality, traffic = events.Events(monitor, db), inetq.Quality(monitor, db), trafficmod.Traffic(monitor, db)
     ssl_watch, inc = sslcheck.SslWatch(monitor, db), incidents.Incidents(monitor, db)
-    flap = ops.Flapping(monitor)
+    flap, inv, topo = ops.Flapping(monitor), inventory.Inventory(monitor, db), inventory.Topology(monitor)
     ctx.update(monitor=monitor, db=db, tunnel=tunnel, lan=lan, events=ev, quality=quality, traffic=traffic,
-               ssl=ssl_watch, incidents=inc, flap=flap)
+               ssl=ssl_watch, incidents=inc, flap=flap, inventory=inv, topology=topo)
     monitor.problem_sources = getattr(monitor, "problem_sources", []) + [lan.problems, ev.problems, quality.problems,
-                                                                         ssl_watch.problems, flap.problems]
+                                                                         ssl_watch.problems, flap.problems, inv.problems]
     monitor.parent_sources = getattr(monitor, "parent_sources", []) + [flap.parents]
     threading.Thread(target=lan.run, daemon=True).start()
     if cloud.ROLE != "server":
@@ -127,6 +128,13 @@ def handle_open_post(handler, path, data):
                 tr.pushed[dev_id] = now
                 tr.add_sample(dev_id, clean, now)
         return {"ok": True, "watch": [d for d in tr.watched() if d in real]}, 200
+    if path == "/api/agent/topology":       # {"devices": {device: [neighbors]}}
+        for dev_id, nb in (data.get("devices") or {}).items():
+            if dev_id in real and isinstance(nb, list):
+                ctx["topology"].found[dev_id] = {"clock": now, "error": None, "simulated": False, "neighbors": [
+                    {k: str(n.get(k, ""))[:80] for k in ("proto", "local_port", "remote_name", "remote_port", "remote_ip")}
+                    for n in nb[:100] if isinstance(n, dict)]}
+        return {"ok": True}, 200
     if path == "/api/agent/discovery":      # {"devices": {device: {"ports", "sensors", "error"}}}
         for dev_id, res in (data.get("devices") or {}).items():
             if dev_id in real and isinstance(res, dict):
@@ -425,6 +433,16 @@ API = [
     ("GET", "/api/incident", "Reports", "One incident: timeline, related alerts, report and notes.", "حادثة وحدة: التسلسل، التنبيهات المرتبطة، التقرير والملاحظات.", {"id": 12}, False),
     ("POST", "/api/incident", "Reports", "Write the cause, fix, prevention, impact or add a note.", "كتابة السبب، الحل، الوقاية، التأثير أو إضافة ملاحظة.",
      {"id": 12, "cause": "…", "fix": "…", "prevention": "…", "impact": "…", "state": "closed", "note": "…"}, False),
+    ("GET", "/api/inventory", "Devices", "Inventory of every device: serial, model, firmware, warranty, end of life.",
+     "جرد كل جهاز: الرقم التسلسلي، الموديل، النظام، الضمان، نهاية العمر.", None, False),
+    ("POST", "/api/inventory", "Devices", "Change a device's inventory fields.", "تعديل بيانات جرد جهاز.",
+     {"id": "cisco2960", "serial": "FOC1234X0AB", "warranty_end": "2027-06-30", "eol": "2026-10-31"}, True),
+    ("POST", "/api/inventory/read", "Devices", "Read model / serial / firmware from the device (SNMP).", "قراءة الموديل / الرقم / النظام من الجهاز (SNMP).", {"id": "cisco2960"}, True),
+    ("GET", "/api/topology", "Network", "Neighbours found with LLDP / CDP, and which cables the map is missing.",
+     "الجيران اللي انكشفوا بـ LLDP / CDP، والكيبلات الناقصة بالخريطة.", None, False),
+    ("POST", "/api/topology/scan", "Network", "Ask every switch for its neighbours again.", "اسأل كل سويچ عن جيرانه من جديد.", None, True),
+    ("GET", "/api/baseline", "Monitoring", "Normal range of a value at each time of day (last 7 days), for the shaded band on charts.",
+     "المدى الطبيعي لقيمة بكل وقت من اليوم (آخر 7 أيام)، للمنطقة المظللة بالرسوم.", {"device": "cisco2960", "metric": "latency", "hours": 24}, False),
     ("GET", "/api/mttr", "Reports", "MTTA / MTTR: average time to acknowledge and to repair (overall, per severity, worst hosts).",
      "MTTA / MTTR: معدل وقت الاستلام ووقت الإصلاح (الكل، حسب الخطورة، أسوأ الأجهزة).", {"days": 30}, False),
     ("GET", "/api/handover", "Reports", "End-of-shift summary: new, fixed and still-open problems, notes, devices down.",
@@ -491,6 +509,13 @@ def handle_get(path, q, user):
         return ctx["traffic"].public(q.get("device", "")), 200
     if path == "/api/ssl":
         return ctx["ssl"].public(), 200
+    if path == "/api/inventory":
+        return ctx["inventory"].all(), 200
+    if path == "/api/topology":
+        return ctx["topology"].public(cloud.ROLE == "server"), 200
+    if path == "/api/baseline":
+        return inventory.baseline(ctx["db"], ctx["monitor"].config.get("demo_mode"), q.get("device", ""), q.get("metric", "latency"),
+                                  min(max(float(q.get("hours", "24")), 1), 24 * 31)), 200
     if path == "/api/mttr":
         return ops.mttr(ctx["db"], ctx["monitor"].config.get("demo_mode"), min(max(int(q.get("days", "30")), 1), 365)), 200
     if path == "/api/handover":
@@ -535,6 +560,33 @@ def handle_post(path, data, user):
             except Exception:
                 sent = False
         return {"ok": True, "saved": item, "sent": sent}, 200
+    if path in ("/api/inventory", "/api/inventory/read", "/api/topology/scan"):
+        if user["role"] != "admin":
+            return {"error": "Only the admin can change settings"}, 403
+        cfg = ctx["monitor"].config
+        if path == "/api/topology/scan":
+            for d in cfg.get("devices", []):
+                if d.get("enabled", True):
+                    ctx["topology"].scan(d, cloud.ROLE == "server")
+            return {"ok": True}, 200
+        dev = next((d for d in cfg.get("devices", []) if d["id"] == data.get("id")), None)
+        if not dev:
+            return {"ok": False, "error": "No such device"}, 200
+        if path == "/api/inventory/read":   # model / serial / firmware from the device itself (SNMP, on the PC)
+            if cloud.ROLE == "server" or monitor_is_simulated(dev):
+                return {"ok": False, "error": "Reading from the device works in the program on the PC, with a real device"}, 200
+            try:
+                got = inventory.snmp_identity(dev)
+            except Exception as e:
+                return {"ok": False, "error": f"No SNMP answer: {e}"}, 200
+            if not got:
+                return {"ok": False, "error": "No SNMP answer"}, 200
+            ctx["inventory"].save(dev["id"], got)
+            ctx["db"].audit(user["username"], "inventory read from device", dev["name"])
+            return {"ok": True, "read": got}, 200
+        ctx["inventory"].save(dev["id"], data)
+        ctx["db"].audit(user["username"], "inventory changed", dev["name"])
+        return {"ok": True}, 200
     if path == "/api/flap/demo":            # {"device", "port"}: demo on a simulated device
         if user["role"] != "admin":
             return {"error": "Only the admin can change settings"}, 403

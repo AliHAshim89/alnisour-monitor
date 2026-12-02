@@ -97,6 +97,16 @@ tr.lan-unknown td { background: color-mix(in srgb, var(--down) 10%, transparent)
 .sev-dot.sev-4 { background: var(--sev-4); } .sev-dot.sev-5 { background: var(--sev-5); }
 .ho-note { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 3px; padding: 8px; font: inherit; }
 
+/* inventory.js */
+.normal-band { fill: var(--ok); opacity: .13; }
+.dot.normal-band-dot { background: var(--ok); opacity: .35; }
+.inv-val { color: var(--text); font-size: 14px; margin-top: 4px; }
+.inv-form small { display: block; margin-top: 2px; }
+.inv-row { cursor: pointer; }
+input[type=date] { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 3px;
+  padding: 5px 8px; margin-top: 4px; font-size: 14px; color-scheme: dark; }
+:root[data-theme="light"] input[type=date] { color-scheme: light; }
+
 /* incidents.js */
 .inc-row { cursor: pointer; }
 .inc-tl > div { display: flex; gap: 10px; align-items: baseline; padding: 6px 0; border-inline-start: 2px solid var(--border); padding-inline-start: 12px; }

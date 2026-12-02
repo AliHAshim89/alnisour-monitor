@@ -13,6 +13,7 @@ import urllib.request
 
 import events
 import inetq
+import inventory
 import netclients
 import traffic
 
@@ -115,5 +116,6 @@ def push(url, key, cfg, results):
         if devs:
             try:
                 post(url, key, "/api/agent/discovery", {"devices": {d["id"]: traffic.discover(d) for d in devs}})
+                post(url, key, "/api/agent/topology", {"devices": {d["id"]: inventory.read_neighbors(d) for d in devs}})
             except Exception as e:
-                print(stamp, " Could not send the ports & sensors:", e)
+                print(stamp, " Could not send the ports, sensors & neighbours:", e)
