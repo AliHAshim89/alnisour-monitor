@@ -22,7 +22,7 @@
     <label for="username">Username<input type="text" id="username" name="username" autocomplete="username"
       autocapitalize="none" spellcheck="false" required autofocus></label>
     <label for="password">Password<input type="password" id="password" name="password" autocomplete="current-password" required></label>
-    <label for="code" id="code-row" hidden>Code from Google Authenticator<input type="text" id="code" name="code"
+    <label for="code" id="code-row" style="display:none">Code from Google Authenticator<input type="text" id="code" name="code"
       inputmode="numeric" autocomplete="one-time-code" maxlength="14" placeholder="123456"></label>
     <label class="remember"><input type="checkbox" id="remember" name="remember" checked> Remember me for 30 days</label>
     <button class="btn" type="submit">Log in</button>
@@ -48,7 +48,7 @@
       } else {
         const res = await r.json();
         if (res.need_code) {          // 2-step login: ask for the code from the phone
-          document.getElementById("code-row").hidden = false;
+          document.getElementById("code-row").style.display = "";
           code.focus();
         }
         document.getElementById("login-error").textContent = t(res.error);
