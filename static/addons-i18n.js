@@ -14,7 +14,11 @@ window.addAR && window.addAR({
   "Log in": "دخول", "Username": "اسم المستخدم", "Password": "كلمة المرور", "Remember me for 30 days": "تذكرني 30 يوم",
   "Connected devices": "الأجهزة المتصلة", "Devices connected to the routers": "الأجهزة المتصلة بالراوترات",
   "Only on simulated sites": "بس بالمواقع الوهمية", "Nothing to change": "ماكو شي يتغير",
+  "Device events": "أحداث الأجهزة", "Syslog and SNMP traps sent by the devices": "Syslog و SNMP traps من الأجهزة",
+  "Internet quality": "جودة الإنترنت", "Ping, jitter and packet loss over time": "البنگ والتذبذب وفقدان الحزم مع الوقت",
+  "Only on simulated devices": "بس على الأجهزة الوهمية",
 }, [
+  [/^Device event: /g, "حدث من الجهاز: "], [/^Bad internet quality to /g, "جودة إنترنت سيئة إلى "], [/% loss$/g, "% فقدان"],
   [/^Unknown device on the network: /g, "جهاز غير معروف على الشبكة: "], [/^Weak Wi-Fi signal: /g, "إشارة واي فاي ضعيفة: "],
   [/\(no name\)|\bno name\b/g, "بدون اسم"],
 ]);

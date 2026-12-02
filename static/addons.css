@@ -35,4 +35,15 @@ tr.lan-unknown td { background: color-mix(in srgb, var(--down) 10%, transparent)
 .ip-cell.on, .dot.ip-on { background: color-mix(in srgb, var(--ok) 75%, #000); color: #fff; border-color: var(--ok); }
 .ip-cell.off, .dot.ip-off { background: color-mix(in srgb, var(--ok) 22%, var(--panel-2)); color: var(--text); }
 .ip-cell.bad, .dot.ip-bad { background: var(--down); color: #fff; border-color: var(--down); }
+/* live.js: live traffic window, discovered ports */
+.addon-box.wide { max-width: 720px; }
+.tr-table tr { cursor: pointer; }
+.tr-table tr.active td { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.tr-bar { display: flex; flex-direction: column; gap: 2px; }
+.tr-bar i { display: block; height: 5px; border-radius: 2px; min-width: 1px; transition: width .4s; }
+.disc-ports { display: flex; flex-wrap: wrap; gap: 6px; }
+.disc-port { font: 600 12px "JetBrains Mono", monospace; padding: 4px 8px; border-radius: 4px; background: var(--panel-2);
+  border: 1px solid var(--border); color: var(--muted); }
+.disc-port.up { border-color: var(--ok); color: var(--text); }
+.disc-port small { margin-inline-start: 4px; opacity: .7; }
 .dot.ip-free { background: var(--panel-2); border: 1px solid var(--border); }

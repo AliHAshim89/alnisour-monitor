@@ -17,7 +17,10 @@ import threading
 import time
 
 import cloud
+import events
+import inetq
 import netclients
+import traffic as trafficmod
 from auth import hash_password
 
 ctx = {}        # monitor, db, tunnel, lan: filled by setup()
@@ -25,9 +28,48 @@ ctx = {}        # monitor, db, tunnel, lan: filled by setup()
 
 def setup(monitor, db, tunnel):
     lan = netclients.Lan(monitor, db)
-    ctx.update(monitor=monitor, db=db, tunnel=tunnel, lan=lan)
-    monitor.problem_sources = getattr(monitor, "problem_sources", []) + [lan.problems]
+    ev, quality, traffic = events.Events(monitor, db), inetq.Quality(monitor, db), trafficmod.Traffic(monitor, db)
+    ctx.update(monitor=monitor, db=db, tunnel=tunnel, lan=lan, events=ev, quality=quality, traffic=traffic)
+    monitor.problem_sources = getattr(monitor, "problem_sources", []) + [lan.problems, ev.problems, quality.problems]
     threading.Thread(target=lan.run, daemon=True).start()
+    if cloud.ROLE != "server":
+        ev.listen()                         # Syslog UDP 514 + SNMP traps UDP 162 on this PC
+    threading.Thread(target=live_loop, daemon=True).start()
+    threading.Thread(target=quality_loop, daemon=True).start()
+
+
+def live_loop():
+    """Every second: live port traffic; every 15 s: simulated device events; every 30 s: discover new devices."""
+    website = cloud.ROLE == "server"
+    n = 0
+    while True:
+        now = time.time()
+        try:
+            if not ctx["monitor"].config.get("paused"):
+                ctx["traffic"].tick(now, website)
+                if n % 15 == 0:
+                    ctx["events"].simulate(now, ctx["monitor"].config.get("random_demo_faults", True))
+                if n % 30 == 5:
+                    ctx["traffic"].discover_missing(website)
+        except Exception as e:
+            print("Live loop:", e)
+        n += 1
+        time.sleep(max(0.05, 1 - (time.time() - now)))
+
+
+def quality_loop():
+    while True:
+        try:
+            if not ctx["monitor"].config.get("paused"):
+                ctx["quality"].tick(time.time(), cloud.ROLE != "server")
+        except Exception as e:
+            print("Internet quality:", e)
+        time.sleep(10)
+
+
+def monitor_is_simulated(dev):
+    mon = ctx["monitor"]
+    return bool(mon.config.get("demo_mode") or dev.get("simulated") or dev["id"] in getattr(mon, "sim_ids", set()))
 
 
 def agent_ok(handler):
@@ -44,6 +86,41 @@ def handle_open_post(handler, path, data):
         for rid, r in got.items():
             ctx["lan"].pushed[rid] = (now, r)
         return {"ok": True, "routers": len(got)}, 200
+    if not path.startswith("/api/agent/"):
+        return None
+    if not agent_ok(handler):
+        return {"error": "not allowed"}, 403
+    cfg, now = ctx["monitor"].config, time.time()
+    real = {d["id"] for d in cfg.get("devices", []) if not d.get("simulated")}
+    if path == "/api/agent/events":         # {"events": [{"kind", "ip", "severity", "text", "clock"}]}
+        n = 0
+        for e in (data.get("events") or [])[:200]:
+            if isinstance(e, dict) and e.get("kind") in ("syslog", "trap"):
+                sev = e.get("severity") if isinstance(e.get("severity"), int) else 6
+                clock = e.get("clock") if isinstance(e.get("clock"), (int, float)) and abs(e["clock"] - now) < 3600 else now
+                ctx["events"].add(e["kind"], str(e.get("ip", ""))[:40], max(0, min(7, sev)), str(e.get("text", ""))[:500], clock=clock)
+                n += 1
+        return {"ok": True, "events": n}, 200
+    if path == "/api/agent/inet":           # {"results": {target: {avg, min, max, jitter, loss}}}
+        res = {k: {m: v for m, v in r.items() if m in inetq.METRICS and (v is None or isinstance(v, (int, float)))}
+               for k, r in (data.get("results") or {}).items() if isinstance(r, dict)}
+        ctx["quality"].save(res, "pc", now)
+        return {"ok": True}, 200
+    if path == "/api/agent/traffic":        # {"samples": {device: {port: [in Mbps, out Mbps]}}} -> {"watch": [...]}
+        tr = ctx["traffic"]
+        for dev_id, ports in (data.get("samples") or {}).items():
+            if dev_id in real and isinstance(ports, dict):
+                clean = {str(p)[:40]: [float(v[0]), float(v[1])] for p, v in list(ports.items())[:128]
+                         if isinstance(v, list) and len(v) == 2 and all(isinstance(x, (int, float)) for x in v)}
+                tr.pushed[dev_id] = now
+                tr.add_sample(dev_id, clean, now)
+        return {"ok": True, "watch": [d for d in tr.watched() if d in real]}, 200
+    if path == "/api/agent/discovery":      # {"devices": {device: {"ports", "sensors", "error"}}}
+        for dev_id, res in (data.get("devices") or {}).items():
+            if dev_id in real and isinstance(res, dict):
+                ctx["traffic"].found[dev_id] = {"ports": (res.get("ports") or [])[:300], "sensors": (res.get("sensors") or [])[:40],
+                                                "error": res.get("error"), "clock": now, "simulated": False}
+        return {"ok": True}, 200
     return None
 
 
@@ -291,7 +368,7 @@ API = [
     ("GET", "/api/problems", "Monitoring", "Problems list.", "قائمة المشاكل.", {"status": "all | active | resolved", "limit": 200}, False),
     ("POST", "/api/ack", "Monitoring", "Acknowledge a problem.", "تأكيد استلام مشكلة.", {"problem_id": 12}, False),
     ("GET", "/api/history", "Monitoring", "Chart data of one device.", "بيانات الرسم البياني لجهاز.",
-     {"device": "alnisour_router", "metric": "temp | latency | up | rx | speed", "hours": 24}, False),
+     {"device": "mikrotik", "metric": "temp | latency | up | rx | speed", "hours": 24}, False),
     ("GET", "/api/sites", "Monitoring", "Every site with its power, battery and alarms.", "كل المواقع مع الكهرباء والبطارية والإنذارات.", None, False),
     ("GET", "/api/sla", "Monitoring", "Uptime percent per device and site (7 and 30 days).", "نسبة التشغيل لكل جهاز وموقع (7 و30 يوم).", None, False),
     ("GET", "/api/risk", "Monitoring", "Failure prediction: risk score and reasons.", "توقع الأعطال: درجة الخطر والأسباب.", None, False),
@@ -308,6 +385,21 @@ API = [
      {"mac": "8C:79:F5:12:34:56", "action": "approved | ignored | forget", "name": "Ali's phone"}, True),
     ("POST", "/api/lan/simulate", "Network", "Demo: a stranger joins, or a weak Wi-Fi signal (simulated sites).",
      "تجربة: جهاز غريب يدخل، أو إشارة واي فاي ضعيفة (المواقع الوهمية).", {"site": "Baghdad", "kind": "stranger | weak"}, True),
+    ("GET", "/api/events", "Network", "Syslog lines and SNMP traps the devices sent by themselves.",
+     "سطور Syslog و SNMP traps اللي الأجهزة ترسلها وحدها.", {"site": "Baghdad", "limit": 300}, False),
+    ("POST", "/api/events/simulate", "Network", "Demo: a port-down event on a simulated device.", "تجربة: حدث منفذ طافي على جهاز وهمي.",
+     {"device": "site_baghdad_switch", "kind": "trap | syslog"}, True),
+    ("GET", "/api/inet", "Internet", "Internet quality: ping, jitter and loss to Google / Cloudflare / Quad9 every minute.",
+     "جودة الإنترنت: البنگ والتذبذب والفقدان لـ Google / Cloudflare / Quad9 كل دقيقة.", {"hours": 6}, False),
+    ("GET", "/api/traffic", "Devices", "Live traffic of every port (in / out Mbps, one sample per second).",
+     "الترافك اللحظي لكل منفذ (داخل / طالع Mbps، قراءة كل ثانية).", {"device": "mikrotik"}, False),
+    ("GET", "/api/discovery", "Devices", "Ports and sensors found on a device (SNMP walk).", "المنافذ والحساسات اللي انكشفت بالجهاز (SNMP walk).",
+     {"device": "mikrotik"}, False),
+    ("POST", "/api/discovery", "Devices", "Discover the ports and sensors again.", "اكتشاف المنافذ والحساسات من جديد.", {"device": "mikrotik"}, True),
+    ("POST", "/api/agent/events", "Agent", "The PC forwards Syslog / traps.", "الحاسبة ترسل Syslog / traps.", {"events": []}, False),
+    ("POST", "/api/agent/inet", "Agent", "The PC sends its internet quality.", "الحاسبة ترسل جودة الإنترنت.", {"results": {}}, False),
+    ("POST", "/api/agent/traffic", "Agent", "The PC sends live traffic; answers which devices are watched.",
+     "الحاسبة ترسل الترافك اللحظي؛ يرجع الأجهزة اللي أحد دا يشوفها.", {"samples": {}}, False),
     ("POST", "/api/agent/lan", "Agent", "The PC agent sends the routers' connected devices (header X-Agent-Key).",
      "الوكيل يرسل الأجهزة المتصلة بالراوترات (هيدر X-Agent-Key).", {"routers": {}}, False),
     ("GET", "/api/labels", "Devices", "Devices and the address the QR labels open.", "الأجهزة والعنوان اللي تفتحه ملصقات QR.", None, False),
@@ -362,6 +454,18 @@ def handle_get(path, q, user):
         return openapi(), 200
     if path == "/api/lan":
         return ctx["lan"].public(ctx["monitor"].config), 200
+    if path == "/api/events":
+        return ctx["events"].public(min(int(q.get("limit", "300")), 800), q.get("site")), 200
+    if path == "/api/inet":
+        return ctx["quality"].public(min(max(float(q.get("hours", "6")), 1), 24 * 7)), 200
+    if path == "/api/traffic":
+        return ctx["traffic"].public(q.get("device", "")), 200
+    if path == "/api/discovery":
+        tr, dev_id = ctx["traffic"], q.get("device", "")
+        dev = next((d for d in ctx["monitor"].config.get("devices", []) if d["id"] == dev_id), None)
+        if not dev:
+            return {"error": "No such device"}, 404
+        return tr.found.get(dev_id) or tr.discover_now(dev, cloud.ROLE == "server"), 200
     return None
 
 
@@ -369,6 +473,21 @@ def handle_post(path, data, user):
     if path.startswith("/api/2fa/"):
         r = twofa_post(path, data, user)
         return (r, 200) if r is not None else ({"error": "not found"}, 404)
+    if path in ("/api/discovery", "/api/events/simulate"):
+        if user["role"] != "admin":
+            return {"error": "Only the admin can change settings"}, 403
+        dev = next((d for d in ctx["monitor"].config.get("devices", []) if d["id"] == data.get("device")), None)
+        if not dev:
+            return {"ok": False, "error": "No such device"}, 200
+        if path == "/api/discovery":
+            res = ctx["traffic"].discover_now(dev, cloud.ROLE == "server")
+            ctx["db"].audit(user["username"], "discovered ports & sensors", dev["name"])
+            return dict(res, ok=True), 200
+        if not monitor_is_simulated(dev):
+            return {"ok": False, "error": "Only on simulated devices"}, 200
+        ev = ctx["events"].inject(dev, "trap" if data.get("kind") == "trap" else "syslog")
+        ctx["db"].audit(user["username"], "simulated device event", f"{dev['name']}: {ev['text']}")
+        return {"ok": True}, 200
     if path in ("/api/lan/decide", "/api/lan/simulate") and user["role"] != "admin":
         return {"error": "Only the admin can change settings"}, 403
     if path == "/api/lan/decide":           # {"mac", "action": approved | ignored | forget, "name"}
