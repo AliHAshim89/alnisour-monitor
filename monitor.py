@@ -218,6 +218,11 @@ class Monitor:
         if self.face and self.face.status()["alert_active"]:     # an unknown person was seen in the last 2 minutes
             problems["cam:intruder"] = (SEVERITY["disaster"], "Camera", "Unknown person detected")
         problems.update(self.predictor.problems(SEVERITY))     # high failure risk (opens at 55 %)
+        for source in getattr(self, "problem_sources", []):    # more checks added by addons.py (unknown devices ...)
+            try:
+                problems.update(source(SEVERITY))
+            except Exception as e:
+                print("Problem source failed:", e)
         return problems
 
     # ----- battery (when national power and generator are both off) -----
@@ -686,6 +691,8 @@ class Monitor:
             return "services"
         if key.startswith("speed:"):
             return "speed"
+        if key.startswith("net:"):
+            return "network"
         if ":predict:" in key:
             return "prediction"
         if key.startswith("power:none") or key.endswith(":power"):
@@ -706,7 +713,7 @@ class Monitor:
             cat = "fiber_cut"
         defaults = {"device": True, "power": True, "fiber_cut": True, "fiber_high": True, "fiber_low": True,
                     "ports": False, "temperature": True, "services": True, "speed": True, "prediction": True, "root_cause": True,
-                    "other": False}
+                    "network": True, "other": False}
         return cfg.get("alerts", {}).get("categories", {}).get(cat, defaults.get(cat, False))
 
     def notify_problem(self, cfg, key, host, text, now, duration, problem_id=None, reminder=False):

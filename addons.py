@@ -17,13 +17,34 @@ import threading
 import time
 
 import cloud
+import netclients
 from auth import hash_password
 
-ctx = {}        # monitor, db, tunnel: filled by setup()
+ctx = {}        # monitor, db, tunnel, lan: filled by setup()
 
 
 def setup(monitor, db, tunnel):
-    ctx.update(monitor=monitor, db=db, tunnel=tunnel)
+    lan = netclients.Lan(monitor, db)
+    ctx.update(monitor=monitor, db=db, tunnel=tunnel, lan=lan)
+    monitor.problem_sources = getattr(monitor, "problem_sources", []) + [lan.problems]
+    threading.Thread(target=lan.run, daemon=True).start()
+
+
+def agent_ok(handler):
+    return ctx["monitor"].inbox is not None and cloud.agent_key_ok(handler.headers.get("X-Agent-Key", ""), ctx["monitor"].config)
+
+
+def handle_open_post(handler, path, data):
+    """Requests without a login: what the PC agent sends to the website (checked with the agent key)."""
+    if path == "/api/agent/lan":            # {"routers": {router id: {"clients": [...], "error"}}}
+        if not agent_ok(handler):
+            return {"error": "not allowed"}, 403
+        got = netclients.clean_push(data.get("routers"))
+        now = time.time()
+        for rid, r in got.items():
+            ctx["lan"].pushed[rid] = (now, r)
+        return {"ok": True, "routers": len(got)}, 200
+    return None
 
 
 # ---------- fuel & electricity cost ----------
@@ -281,6 +302,14 @@ API = [
     ("POST", "/api/fuel/settings", "Power", "Diesel price, liters per hour, kWh price, site load.",
      "سعر الكاز، لتر بالساعة، سعر الكيلوواط، حمل الموقع.",
      {"diesel_price_iqd": 750, "liters_per_hour": 6, "electricity_price_iqd_kwh": 80, "site_load_kw": 2}, True),
+    ("GET", "/api/lan", "Network", "Devices connected to each router: IP, MAC, name, maker, Wi-Fi signal, known / unknown.",
+     "الأجهزة المتصلة بكل راوتر: IP، MAC، الاسم، الشركة، إشارة الواي فاي، معروف / غريب.", None, False),
+    ("POST", "/api/lan/decide", "Network", "Approve, ignore or forget a device.", "قبول أو تجاهل أو نسيان جهاز.",
+     {"mac": "8C:79:F5:12:34:56", "action": "approved | ignored | forget", "name": "Ali's phone"}, True),
+    ("POST", "/api/lan/simulate", "Network", "Demo: a stranger joins, or a weak Wi-Fi signal (simulated sites).",
+     "تجربة: جهاز غريب يدخل، أو إشارة واي فاي ضعيفة (المواقع الوهمية).", {"site": "Baghdad", "kind": "stranger | weak"}, True),
+    ("POST", "/api/agent/lan", "Agent", "The PC agent sends the routers' connected devices (header X-Agent-Key).",
+     "الوكيل يرسل الأجهزة المتصلة بالراوترات (هيدر X-Agent-Key).", {"routers": {}}, False),
     ("GET", "/api/labels", "Devices", "Devices and the address the QR labels open.", "الأجهزة والعنوان اللي تفتحه ملصقات QR.", None, False),
     ("POST", "/api/devices/{id}/ping", "Devices", "Ping a device now.", "بنگ لجهاز هسه.", None, True),
     ("POST", "/api/devices/{id}/reboot", "Devices", "Reboot a device.", "إعادة تشغيل جهاز.", None, True),
@@ -331,6 +360,8 @@ def handle_get(path, q, user):
         return labels(), 200
     if path == "/api/openapi.json":
         return openapi(), 200
+    if path == "/api/lan":
+        return ctx["lan"].public(ctx["monitor"].config), 200
     return None
 
 
@@ -338,6 +369,27 @@ def handle_post(path, data, user):
     if path.startswith("/api/2fa/"):
         r = twofa_post(path, data, user)
         return (r, 200) if r is not None else ({"error": "not found"}, 404)
+    if path in ("/api/lan/decide", "/api/lan/simulate") and user["role"] != "admin":
+        return {"error": "Only the admin can change settings"}, 403
+    if path == "/api/lan/decide":           # {"mac", "action": approved | ignored | forget, "name"}
+        action, mac = data.get("action"), str(data.get("mac", "")).upper()
+        if action not in ("approved", "ignored", "forget") or len(mac) != 17:
+            return {"ok": False, "error": "bad request"}, 200
+        name = str(data.get("name", ""))[:60]
+        ctx["lan"].decide(mac, action, name, user["username"])
+        ctx["db"].audit(user["username"], {"approved": "approved network device", "ignored": "ignored network device",
+                                           "forget": "forgot network device"}[action], f"{mac} {name}")
+        return {"ok": True}, 200
+    if path == "/api/lan/simulate":         # {"site", "kind": "stranger" | "weak"}  (demo, simulated sites)
+        lan, now = ctx["lan"], time.time()
+        site = str(data.get("site", ""))
+        if site not in lan.sim:
+            return {"ok": False, "error": "Only on simulated sites"}, 200
+        mac = lan.add_stranger(site, now) if data.get("kind") == "stranger" else lan.weaken(site, now)
+        lan.tick()
+        ctx["monitor"].wake_event.set()
+        ctx["db"].audit(user["username"], "simulated network event", f"{site}: {data.get('kind')}")
+        return {"ok": bool(mac), "mac": mac}, 200
     if path == "/api/fuel/settings":
         if user["role"] != "admin":
             return {"error": "Only the admin can change settings"}, 403

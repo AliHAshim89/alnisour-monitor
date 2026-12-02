@@ -323,6 +323,9 @@ class Handler(BaseHTTPRequestHandler):
             if accepted:
                 monitor.wake_event.set()
             return self.send_json({"ok": True, "accepted": accepted})
+        extra = addons.handle_open_post(self, url.path, data)     # more agent data (router clients, syslog ...)
+        if extra:
+            return self.send_json(*extra)
         if url.path.startswith("/api/ack/"):       # "Acknowledge" button in the phone notification
             parts = url.path.split("/")
             if len(parts) == 5 and parts[3].isdigit() and hmac.compare_digest(parts[4], monitor.ack_token(int(parts[3]))):

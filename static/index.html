@@ -39,6 +39,7 @@
       <button data-tab="iraq" title="Iraq map"><i>📍</i><span>Iraq Map</span></button>
       <button data-tab="speedtest" title="Speed Test"><i>🚀</i><span>Speed Test</span></button>
       <button data-tab="services" title="Websites &amp; services"><i>🌐</i><span>Services</span></button>
+      <button data-tab="lan" title="Devices connected to the routers"><i>📶</i><span>Connected devices</span></button>
       <div class="nav-grp">System</div>
       <button data-tab="assistant" title="Assistant"><i>🤖</i><span>Assistant</span></button>
       <button data-tab="settings" id="settings-tab-btn" title="Settings (9)"><i>⚙️</i><span>Settings</span></button>
@@ -294,6 +295,11 @@
       </div>
     </section>
 
+    <!-- Devices connected to the routers (addons.js / netclients.py) -->
+    <section id="tab-lan" class="tab hidden">
+      <div id="lan-page"></div>
+    </section>
+
     <!-- Assistant -->
     <section id="tab-assistant" class="tab hidden">
       <div class="panel chat-panel">
@@ -513,5 +519,6 @@
   <script src="netbuilder.js?v=20261202003000"></script>
   <script src="predict.js?v=20261202040000"></script>
   <script src="addons.js?v=20261202060000"></script>
+  <script src="lan.js?v=20261202070000"></script>
 </body>
 </html>
