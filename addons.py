@@ -10,6 +10,7 @@ import base64
 import calendar
 import hashlib
 import hmac
+import json
 import re
 import secrets
 import struct
@@ -18,8 +19,10 @@ import time
 
 import cloud
 import events
+import incidents
 import inetq
 import netclients
+import sslcheck
 import traffic as trafficmod
 from auth import hash_password
 
@@ -29,8 +32,11 @@ ctx = {}        # monitor, db, tunnel, lan: filled by setup()
 def setup(monitor, db, tunnel):
     lan = netclients.Lan(monitor, db)
     ev, quality, traffic = events.Events(monitor, db), inetq.Quality(monitor, db), trafficmod.Traffic(monitor, db)
-    ctx.update(monitor=monitor, db=db, tunnel=tunnel, lan=lan, events=ev, quality=quality, traffic=traffic)
-    monitor.problem_sources = getattr(monitor, "problem_sources", []) + [lan.problems, ev.problems, quality.problems]
+    ssl_watch, inc = sslcheck.SslWatch(monitor, db), incidents.Incidents(monitor, db)
+    ctx.update(monitor=monitor, db=db, tunnel=tunnel, lan=lan, events=ev, quality=quality, traffic=traffic,
+               ssl=ssl_watch, incidents=inc)
+    monitor.problem_sources = getattr(monitor, "problem_sources", []) + [lan.problems, ev.problems, quality.problems,
+                                                                         ssl_watch.problems]
     threading.Thread(target=lan.run, daemon=True).start()
     if cloud.ROLE != "server":
         ev.listen()                         # Syslog UDP 514 + SNMP traps UDP 162 on this PC
@@ -58,12 +64,14 @@ def live_loop():
 
 
 def quality_loop():
+    """Internet quality (once a minute) and SSL / domain expiry (every 6 hours)."""
     while True:
         try:
             if not ctx["monitor"].config.get("paused"):
                 ctx["quality"].tick(time.time(), cloud.ROLE != "server")
+                ctx["ssl"].run_due()
         except Exception as e:
-            print("Internet quality:", e)
+            print("Internet quality / SSL:", e)
         time.sleep(10)
 
 
@@ -407,6 +415,14 @@ API = [
     ("POST", "/api/devices/{id}/reboot", "Devices", "Reboot a device.", "إعادة تشغيل جهاز.", None, True),
     ("GET", "/api/speedtest", "Internet", "Speed test results.", "نتائج فحص السرعة.", {"limit": 100}, False),
     ("GET", "/api/services", "Internet", "Websites & services check.", "فحص المواقع والخدمات.", None, False),
+    ("GET", "/api/ssl", "Internet", "SSL certificate and domain expiry of the watched websites.", "انتهاء شهادات SSL والنطاقات للمواقع المراقبة.", None, False),
+    ("POST", "/api/ssl", "Internet", "Add or remove a watched domain.", "إضافة أو حذف نطاق مراقَب.", {"action": "add | remove", "host": "example.com"}, True),
+    ("GET", "/api/incidents", "Reports", "Every outage with its report state.", "كل انقطاع مع حالة تقريره.", None, False),
+    ("GET", "/api/incident", "Reports", "One incident: timeline, related alerts, report and notes.", "حادثة وحدة: التسلسل، التنبيهات المرتبطة، التقرير والملاحظات.", {"id": 12}, False),
+    ("POST", "/api/incident", "Reports", "Write the cause, fix, prevention, impact or add a note.", "كتابة السبب، الحل، الوقاية، التأثير أو إضافة ملاحظة.",
+     {"id": 12, "cause": "…", "fix": "…", "prevention": "…", "impact": "…", "state": "closed", "note": "…"}, False),
+    ("GET", "/api/dashboard", "Settings", "This user's dashboard layout.", "ترتيب لوحة التحكم لهذا المستخدم.", None, False),
+    ("POST", "/api/dashboard", "Settings", "Save or reset this user's dashboard layout.", "حفظ أو إرجاع ترتيب لوحة التحكم.", {"layout": {}, "reset": False}, False),
     ("GET", "/api/report", "Reports", "Daily / weekly report data.", "بيانات التقرير اليومي / الأسبوعي.", {"date": "2026-12-01", "days": 1}, False),
     ("POST", "/api/assistant", "Reports", "Ask the assistant (Arabic or English).", "اسأل المساعد (عربي أو إنجليزي).", {"message": "شنو وضع الشبكة؟"}, False),
     ("GET", "/api/config", "Settings", "All settings (without passwords).", "كل الإعدادات (بدون كلمات المرور).", None, True),
@@ -460,6 +476,15 @@ def handle_get(path, q, user):
         return ctx["quality"].public(min(max(float(q.get("hours", "6")), 1), 24 * 7)), 200
     if path == "/api/traffic":
         return ctx["traffic"].public(q.get("device", "")), 200
+    if path == "/api/ssl":
+        return ctx["ssl"].public(), 200
+    if path == "/api/incidents":
+        return ctx["incidents"].listing(), 200
+    if path == "/api/incident":
+        got = ctx["incidents"].one(int(q.get("id", "0")))
+        return (got, 200) if got else ({"error": "not found"}, 404)
+    if path == "/api/dashboard":
+        return json.loads(ctx["db"].get_kv("dash:" + user["username"], "null") or "null") or {}, 200
     if path == "/api/discovery":
         tr, dev_id = ctx["traffic"], q.get("device", "")
         dev = next((d for d in ctx["monitor"].config.get("devices", []) if d["id"] == dev_id), None)
@@ -473,6 +498,42 @@ def handle_post(path, data, user):
     if path.startswith("/api/2fa/"):
         r = twofa_post(path, data, user)
         return (r, 200) if r is not None else ({"error": "not found"}, 404)
+    if path == "/api/dashboard":            # {"layout": {...}} saves this user's dashboard; {"reset": true} forgets it
+        key = "dash:" + user["username"]
+        layout = None if data.get("reset") else data.get("layout")
+        if layout is not None and (not isinstance(layout, dict) or len(json.dumps(layout)) > 20000):
+            return {"ok": False, "error": "bad request"}, 200
+        ctx["db"].set_kv(key, json.dumps(layout))
+        return {"ok": True}, 200
+    if path == "/api/incident":             # {"id", cause, fix, prevention, impact, state, note}: any logged-in user
+        if not ctx["db"].get_problem(int(data.get("id", 0))):
+            return {"ok": False, "error": "not found"}, 200
+        r = ctx["incidents"].save(data["id"], data, user["username"])
+        ctx["db"].audit(user["username"], "incident report", f"#{data['id']}" + (" + note" if data.get("note") else ""))
+        return {"ok": True, "report": r}, 200
+    if path in ("/api/ssl", "/api/ssl/check"):
+        if user["role"] != "admin":
+            return {"error": "Only the admin can change settings"}, 403
+        sw = ctx["ssl"]
+        if path == "/api/ssl":              # {"action": "add" | "remove", "host"}
+            host = re.sub(r"^https?://", "", str(data.get("host", "")).strip().lower()).split("/")[0].split(":")[0]
+            if not re.fullmatch(r"[a-z0-9.-]+\.[a-z]{2,}", host):
+                return {"ok": False, "error": "Write a domain like example.com"}, 200
+            monitor = ctx["monitor"]
+            cfg = monitor.load_config()
+            items = cfg.setdefault("ssl_domains", list(sslcheck.DEFAULT_DOMAINS))
+            if data.get("action") == "remove":
+                cfg["ssl_domains"] = [h for h in items if h != host]
+            elif host not in items:
+                items.append(host)
+            monitor.save_config(cfg)
+            monitor.config = cfg
+            ctx["db"].audit(user["username"], "SSL watch " + ("removed" if data.get("action") == "remove" else "added"), host)
+            if data.get("action") != "remove":
+                threading.Thread(target=sw.check, args=(host,), daemon=True).start()
+            return {"ok": True}, 200
+        threading.Thread(target=sw.run_due, args=(True,), daemon=True).start()
+        return {"ok": True}, 200
     if path in ("/api/discovery", "/api/events/simulate"):
         if user["role"] != "admin":
             return {"error": "Only the admin can change settings"}, 403

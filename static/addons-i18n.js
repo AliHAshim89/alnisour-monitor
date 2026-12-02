@@ -17,7 +17,12 @@ window.addAR && window.addAR({
   "Device events": "أحداث الأجهزة", "Syslog and SNMP traps sent by the devices": "Syslog و SNMP traps من الأجهزة",
   "Internet quality": "جودة الإنترنت", "Ping, jitter and packet loss over time": "البنگ والتذبذب وفقدان الحزم مع الوقت",
   "Only on simulated devices": "بس على الأجهزة الوهمية",
+  "Incidents": "الحوادث", "Every outage with its cause, fix and notes": "كل انقطاع مع سببه وحله والملاحظات",
+  "Write a domain like example.com": "اكتب نطاق مثل example.com",
 }, [
+  [/^SSL certificate of (\S+) expires in (\d+) days/g, "شهادة SSL مال $1 تنتهي بعد $2 يوم"], [/^SSL certificate of (\S+) expired (\d+) days ago/g, "شهادة SSL مال $1 انتهت قبل $2 يوم"],
+  [/^Domain name of (\S+) expires in (\d+) days/g, "النطاق $1 ينتهي بعد $2 يوم"], [/^Domain name of (\S+) expired (\d+) days ago/g, "النطاق $1 انتهى قبل $2 يوم"],
+  [/^SSL certificate is not valid/g, "شهادة SSL غير صالحة"],
   [/^Device event: /g, "حدث من الجهاز: "], [/^Bad internet quality to /g, "جودة إنترنت سيئة إلى "], [/% loss$/g, "% فقدان"],
   [/^Unknown device on the network: /g, "جهاز غير معروف على الشبكة: "], [/^Weak Wi-Fi signal: /g, "إشارة واي فاي ضعيفة: "],
   [/\(no name\)|\bno name\b/g, "بدون اسم"],
