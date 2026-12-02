@@ -133,6 +133,13 @@ async function renderMap() {
   if (!nb.positions) nb.positions = (await fetch("/api/map").then((r) => r.json())).positions || {};
   const sites = nbSiteList();
   if (mapSiteWanted) { nb.site = mapSiteWanted; mapSiteWanted = null; }
+  // opened from a root-cause notification: show the site where it happened
+  if (typeof highlight !== "undefined" && highlight && highlight.target && highlight.target.rca && !highlight.rcaShown) {
+    highlight.rcaShown = true;
+    const rc = (status.root_causes || []).find((r) => r.key === highlight.target.rca);
+    const d = rc && allDevs().find((x) => rc.devices.includes(x.id));
+    if (d) nb.site = d.site;
+  }
   if (nb.site == null) nb.site = status.default_site;
   if (nb.site !== "*" && !sites.includes(nb.site)) nb.site = status.default_site;
   drawSiteChips(sites);
@@ -144,9 +151,14 @@ async function renderMap() {
   const devs = allDevs().filter((d) => d.site === nb.site);
   const byId = Object.fromEntries(devs.map((d) => [d.id, d]));
   const cables = (status.cables || []).filter((c) => byId[c.a] && (byId[c.b] || c.b === "internet"));
+  const rcas = siteRootCauses(devs, byId);
+  const rcaCable = new Set(rcas.map((r) => r.cable).filter(Boolean));
+  const rcaRoot = new Set(rcas.filter((r) => r.kind === "device").map((r) => r.ref));
+  rcas.filter((r) => r.kind === "power").forEach(() => devs.filter((d) => d.type === "power" || d.type === "ups").forEach((d) => rcaRoot.add(d.id)));
+  const rcaHit = new Set(rcas.flatMap((r) => r.devices).filter((id) => !rcaRoot.has(id)));
   // redraw only when something changed, so the moving dots keep flowing smoothly
   const sig = JSON.stringify([nb.site, nb.mode, nb.from, nb.powerView, LANG, devs.map((d) => [d.id, d.name, d.reachable, d.fault,
-    speedDropped(d)]), cables.map((c) => [c.id, c.kind, c.cut]), nb.positions]);
+    speedDropped(d)]), cables.map((c) => [c.id, c.kind, c.cut]), nb.positions, rcas.map((r) => [r.key, r.devices])]);
   if (sig === nb.sig && $("map-box").firstChild) return;
   nb.sig = sig;
 
@@ -163,7 +175,7 @@ async function renderMap() {
   cables.forEach((c) => {
     const [x1, y1] = pos(c.a), [x2, y2] = pos(c.b), st = cableState(c, byId);
     const d = `M${x1} ${y1} L${x2} ${y2}`;
-    const g = el("g", { class: `cable k-${c.kind} ${st.startsWith("p-") ? st : "s-" + st}`, "data-cable": c.id });
+    const g = el("g", { class: `cable k-${c.kind} ${st.startsWith("p-") ? st : "s-" + st}` + (rcaCable.has(c.id) ? " rca-root" : ""), "data-cable": c.id });
     const label = { lan: "LAN cable", fiber: "Fiber cable", power: "Power cable" }[c.kind];
     g.append(el("title", {}, `${t(label)}: ${(byId[c.a] || {}).name} ↔ ${c.b === "internet" ? "Internet" : byId[c.b].name}` +
       (c.cut ? " · " + t("CUT") : "")));
@@ -193,7 +205,8 @@ async function renderMap() {
   // devices
   const node = (id, name, sub, state, icon, power, title) => {
     const [x, y] = pos(id);
-    const g = el("g", { class: `node node-${state} pw-${power}` + (nb.from === id ? " picked" : ""),
+    const g = el("g", { class: `node node-${state} pw-${power}` + (nb.from === id ? " picked" : "") +
+                        (rcaRoot.has(id) ? " rca-root" : rcaHit.has(id) ? " rca-hit" : ""),
                         transform: `translate(${x},${y})`, "data-id": id });
     g.append(el("title", {}, title || name));
     g.append(el("circle", { r: 34, class: "node-halo" }), el("circle", { r: 28, class: "node-body" }));
@@ -224,7 +237,7 @@ async function renderMap() {
       t(isAdmin() ? "Empty site: drag devices from the palette or drop a ready template." : "No devices on this site yet.")));
   }
 
-  drawLegend(cables, counts);
+  drawLegend(cables, counts, rcas);
   wireMap(svg, pos, byId);
   $("map-box").replaceChildren(svg);
   if (!hint.busy) hint(modeHint());
@@ -250,15 +263,28 @@ function drawPalette() {
       <span class="nb-ic">${ic}</span><span>${esc(t(name))}<small>${esc(t(desc))}</small></span></div>`).join("");
 }
 
-function drawLegend(cables, counts) {
+function drawLegend(cables, counts, rcas) {
   const cut = cables.filter((c) => c.cut).length;
-  $("nb-legend").innerHTML = nb.powerView
+  $("nb-legend").innerHTML = rcaBanner(rcas || []) + (nb.powerView
     ? `<span><i class="lg p-mains"></i>${t("Main power")} · ${counts.mains}</span><span><i class="lg p-gen"></i>${t("Generator")} · ${counts.gen}</span>
        <span><i class="lg p-battery"></i>${t("Battery / UPS")} · ${counts.battery}</span><span><i class="lg p-off"></i>${t("No power")} · ${counts.off}</span>`
     : `<span><i class="lg s-ok"></i>${t("Working")}</span><span><i class="lg s-warn"></i>${t("Speed dropped")}</span>
        <span><i class="lg s-down"></i>${t("Down / cut")}</span><span><i class="lg k-fiber"></i>${t("Fiber")}</span>
        <span><i class="lg k-lan"></i>LAN</span><span><i class="lg k-power"></i>${t("Power cable")}</span>` +
-      (cut ? `<span class="down">✂️ ${cut} ${t("cut cable(s)")}</span>` : "");
+      (cut ? `<span class="down">✂️ ${cut} ${t("cut cable(s)")}</span>` : ""));
+}
+
+// ---------- smart root-cause alerts ----------
+
+// root causes that touch this site (one of its devices or cables)
+function siteRootCauses(devs, byId) {
+  return (status.root_causes || []).filter((r) => r.devices.some((id) => byId[id]) || byId[r.ref]);
+}
+
+function rcaBanner(rcas) {
+  return rcas.map((r) => `<div class="rca-banner"><b>🧭 ${esc(t("Likely cause:"))} ${esc(r.cause)}</b>
+    <span>${r.devices.length} ${esc(t(r.devices.length === 1 ? "device affected" : "devices affected"))}` +
+    (r.names.length ? `: ${esc(r.names.slice(0, 8).join("، "))}${r.names.length > 8 ? " …" : ""}` : "") + "</span></div>").join("");
 }
 
 function drawOverview(sites) {
@@ -273,8 +299,10 @@ function drawOverview(sites) {
     const cut = (status.cables || []).filter((c) => c.cut && list.some((d) => d.id === c.a)).length;
     const nat = list.some((d) => d.power_source === "national" && d.reachable), gen = list.some((d) => d.power_source === "generator" && d.reachable);
     const power = nat ? "⚡ " + t("Main power") : gen ? ENGINE + " " + t("Generator") : list.some((d) => d.type === "power") ? "🔋 " + t("Battery") : "";
+    const rc = (status.root_causes || []).find((r) => r.devices.some((id) => list.some((d) => d.id === id)));
     return `<div class="nb-site-card ${down.length || cut ? "bad" : "good"}" data-site="${esc(s)}">
-      <div class="nb-site-head"><b>📍 ${esc(siteName(s))}</b><span>${power}</span></div>
+      <div class="nb-site-head"><b>📍 ${esc(siteName(s))}</b><span>${power}</span></div>` +
+      (rc ? `<div class="rca-mini">🧭 ${esc(rc.cause)}</div>` : "") + `
       <div class="nb-site-devs">${list.map((d) => `<span class="nb-mini ${down.includes(d) ? "down" : d.reachable ? "up" : "unk"}"
         title="${esc(d.name)}">${iconOf(d)}</span>`).join("") || `<span class="muted">${t("No devices yet")}</span>`}</div>
       <div class="nb-site-foot"><span>${list.length} ${t("devices")}</span>

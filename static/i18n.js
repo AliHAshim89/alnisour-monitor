@@ -214,10 +214,22 @@
     "Template added": "انضاف القالب", "Could not save": "ما انحفظ", "Pick two different devices and a cable kind": "اختار جهازين مختلفين ونوع كيبل",
     "These two devices are already connected": "هذين الجهازين موصولين أصلاً", "No such device": "الجهاز غير موجود", "No such cable": "الكيبل غير موجود",
     "network builder": "باني الشبكة",
+    "Logged in": "دخل", "Wrong password": "كلمة سر غلط", "Unknown device": "جهاز غير معروف",
+    "(this PC)": "(هذه الحاسبة)", "(local network)": "(الشبكة المحلية)", "(internet)": "(الإنترنت)",
+    "Camera URL: http://ip/video.mjpg": "رابط الكاميرا: http://ip/video.mjpg",
+    "Likely cause:": "السبب على الأغلب:", "device affected": "جهاز متأثر", "devices affected": "أجهزة متأثرة",
+    "🧭 Root cause": "🧭 سبب العطل", "Affected:": "المتأثرة:",
   });
 
   // pieces inside longer texts (numbers and names stay)
   const AR_PARTS = [
+    // smart root-cause alerts
+    [/Likely cause:/g, "السبب على الأغلب:"], [/LAN cable cut \(/g, "انقطاع كيبل LAN ("], [/Fiber cable cut \(/g, "انقطاع كيبل الفايبر ("],
+    [/Power cable cut \(/g, "انقطاع كيبل الكهرباء ("], [/Power outage at /g, "انقطاع الكهرباء بموقع "],
+    [/Whole site (.+) unreachable \(its power or internet line\)/g, "الموقع $1 كله ما يوصل (الكهرباء أو خط الإنترنت)"],
+    [/ is down, the devices behind it are cut off/g, " طافي، والأجهزة اللي وراه انقطعت"],
+    [/(\d+) devices affected/g, "$1 أجهزة متأثرة"], [/(\d+) device affected/g, "$1 جهاز متأثر"],
+    [/^▸ (\d+) related alerts$/g, "▸ $1 تنبيهات مرتبطة"], [/^▾ (\d+) related alerts$/g, "▾ $1 تنبيهات مرتبطة"],
     [/^LAN cable cut: /g, "انقص كيبل LAN: "], [/^Fiber cable cut: /g, "انقص كيبل الفايبر: "], [/^Power cable cut: /g, "انقص كيبل الكهرباء: "],
     [/Unreachable: a cable on the way is cut or a device before it is down/g, "ما يوصله شي: كيبل بالطريق مقصوص أو جهاز قبله طافي"],
     [/No power: the power cable is cut or its source is off/g, "بدون كهرباء: كيبل الكهرباء مقصوص أو مصدره طافي"],
@@ -237,6 +249,10 @@
     [/Fiber Cut on/g, "قطع فايبر في"], [/High temperature/g, "حرارة عالية"], [/speed dropped from/g, "نزلت السرعة من"],
     [/RX power too low/g, "إشارة RX ضعيفة جداً"], [/RX power too high/g, "إشارة RX قوية جداً"], [/SFP temperature high/g, "حرارة SFP عالية"],
     [/Battery low/g, "البطارية منخفضة"], [/Prediction:/g, "توقع:"], [/is getting worse/g, "تسوء تدريجياً"],
+    // battery line on the Power tab: "🔋 On battery · simulated · full battery lasts 3 h", "⏳ ~2h 45m left"
+    [/^🔋 On battery · /g, "🔋 على البطارية · "], [/^⚡ Charging · /g, "⚡ يشحن · "], [/^Battery full · /g, "البطارية ممتلئة · "],
+    [/ · simulated · /g, " · محاكاة · "], [/ · estimated · /g, " · تقديري · "], [/ · from UPS · /g, " · من الـ UPS · "],
+    [/full battery lasts ([\d.]+) h$/g, "البطارية المليانة تكفي $1 ساعة"], [/(\d+)m left$/g, "$1د متبقية"], [/(د) left$/g, "$1 متبقية"],
   ];
 
   function tr(text) {

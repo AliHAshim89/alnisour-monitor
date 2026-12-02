@@ -93,6 +93,8 @@ class Database:
             if "ack_by" not in cols:      # added later: who acknowledged a problem, and when
                 self.conn.execute("ALTER TABLE problems ADD COLUMN ack_by TEXT")
                 self.conn.execute("ALTER TABLE problems ADD COLUMN ack_clock REAL")
+            if "parent" not in cols:      # added later: the root-cause problem this one is grouped under
+                self.conn.execute("ALTER TABLE problems ADD COLUMN parent TEXT")
             cols = [r[1] for r in self.conn.execute("PRAGMA table_info(speedtests)")]
             if "network" not in cols:     # added later: tests run in the viewer's browser / phone, on its own network
                 self.conn.execute("ALTER TABLE speedtests ADD COLUMN network TEXT")    # ISP · city
@@ -134,6 +136,14 @@ class Database:
                 "INSERT INTO problems(key, demo, severity, host, name, clock) VALUES (?,?,?,?,?,?)",
                 (key, int(demo), severity, host, name, clock))
         return cur.lastrowid
+
+    def set_parent(self, problem_id, parent):
+        with self.lock, self.conn:
+            self.conn.execute("UPDATE problems SET parent=? WHERE id=?", (parent, problem_id))
+
+    def set_problem_text(self, problem_id, severity, name):
+        with self.lock, self.conn:
+            self.conn.execute("UPDATE problems SET severity=?, name=? WHERE id=?", (severity, name, problem_id))
 
     def resolve_problem(self, problem_id, clock):
         with self.lock, self.conn:

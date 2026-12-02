@@ -15,6 +15,9 @@ import alerts
 import builder
 import collectors
 import extras
+import predict
+import rootcause
+import technician
 import snmp
 from simulator import Simulator
 
@@ -55,10 +58,14 @@ class Monitor:
         self.services = {}       # service id -> {"up", "latency_ms", "since", "error", "checked"}
         self.predictions = []
         self.next_services = self.next_predict = 0
+        self.degrade = predict.Degrader(db)      # demo: a few links slowly get worse (so predictions have work)
+        self.predictor = predict.Predictor(db)   # risk score, time to failure and reasons per device
+        self.tech = technician.Dispatcher(self)  # technician sent to cut cables / failed devices on the map
         self.face = None         # FaceWatcher, set by server.py
         self.sla_cache = {}
         self.inbox = None        # cloud.Inbox on the website: real-device data sent by the PC (agent.py)
         self.sim_ids = set()     # devices simulated in the last check
+        self.rca_info = {}       # "rca:..." problem key -> the likely cause and the devices it took down
         self.config = self.load_config()
 
     # ----- config -----
@@ -109,7 +116,9 @@ class Monitor:
                 self.seeded.add((demo, d["id"]))
                 if not self.db.has_history(demo, d["id"]):
                     self.db.add_history(self.sim.seed_history(d, int(demo), now))
+        self.degrade.backfill(cfg, demo, self.sim_ids, now)
         results = self.sim.poll(fake, now, random_faults=cfg.get("random_demo_faults", True))
+        self.degrade.apply(cfg, results, self.sim_ids, now)
         if pushed is not None:
             results.update({d["id"]: pushed[d["id"]] for d in real if d["id"] in pushed})
         elif real:
@@ -140,9 +149,12 @@ class Monitor:
         problems = self.find_problems(devices, results, cfg, demo)
         problems.update(self.extra_problems(cfg))
         problems.update(builder.problems(cfg, SEVERITY))
-        self.sync_problems(demo, problems, cfg, now)
+        roots, parents, self.rca_info = rootcause.analyse(cfg, devices, results, problems, SEVERITY)
+        problems.update(roots)
+        self.sync_problems(demo, problems, cfg, now, parents)
         self.remind_unacknowledged(demo, cfg, now)
         self.weekly_report(cfg, now)
+        self.tech.tick(cfg, now)
 
     # ----- websites / services, speed tests, predictions -----
 
@@ -188,31 +200,9 @@ class Monitor:
             self.speed.run_async("all")
 
     def update_predictions(self, devices, cfg, demo, now):
-        """Every 5 minutes: look at the last 2 hours and warn if temperature, fiber or ping are getting worse."""
-        if now < self.next_predict:
-            return
-        self.next_predict = now + 300
-        th = cfg.get("thresholds", {})
-        out = []
-        for d in devices:
-            own = d.get("thresholds") or {}
-            lim = lambda k, dflt: own.get(k, th.get(k, dflt))
-            checks = d.get("checks", [])
-            hist = lambda metric: self.db.history(demo, d["id"], metric, now - 7200)
-            if "temperature" in checks:
-                p = extras.predict(d["id"], d["name"], "temp", [(t, v) for _, t, v in hist("temp")],
-                                   lim("device_temp_c", 60), True, "Temperature", "°C")
-                out.append(p)
-            if "fiber" in checks:
-                rows = hist("rx")
-                for port in {i for i, _, _ in rows}:
-                    p = extras.predict(d["id"], d["name"], "rx", [(t, v) for i, t, v in rows if i == port],
-                                       lim("fiber_rx_red_dbm", -30), False, f"Fiber {port} RX", "dBm")
-                    out.append(p)
-            lat = [(t, v) for _, t, v in hist("latency")]
-            out.append(extras.predict(d["id"], d["name"], "latency", lat, 200, True, "Ping time", "ms"))
-        self.predictions = [p for p in out if p]
-
+        """Every minute: risk score, time to failure and reasons per device, learned from its history (predict.py)."""
+        self.predictor.run(cfg, demo, devices, self.results, now)
+        self.predictions = self.predictor.legacy()
     def extra_problems(self, cfg):
         problems = {}
         for s in self.services_status():
@@ -227,8 +217,7 @@ class Monitor:
                 problems[f"speed:{kind}:slow"] = (SEVERITY["warning"], name, f"Slow internet: {t['down_mbps']} Mbps download")
         if self.face and self.face.status()["alert_active"]:     # an unknown person was seen in the last 2 minutes
             problems["cam:intruder"] = (SEVERITY["disaster"], "Camera", "Unknown person detected")
-        for p in self.predictions:
-            problems[f"{p['device']}:predict:{p['metric']}"] = (p["severity"], p["device_name"], "Prediction: " + p["message"])
+        problems.update(self.predictor.problems(SEVERITY))     # high failure risk (opens at 55 %)
         return problems
 
     # ----- battery (when national power and generator are both off) -----
@@ -367,6 +356,8 @@ class Monitor:
             return {"tab": "services", "service": parts[1]}
         if key.startswith("cam:"):
             return {"tab": "cam"}
+        if key.startswith("rca:"):
+            return {"tab": "map", "rca": key}
         if key.startswith("speed:"):
             return {"tab": "speedtest", "kind": parts[1]}
         if ":predict:" in key:
@@ -385,12 +376,20 @@ class Monitor:
         return {"tab": "dashboard", "device": dev}
 
     def notifications(self, username, limit=50):
-        rows = self.db.list_problems(self.config.get("demo_mode"), "all", limit)
+        rows = self.db.list_problems(self.config.get("demo_mode"), "all", limit * 3)
+        # problems grouped under a root cause are not listed one by one: the root-cause item names them
+        children = {}
+        for p in rows:
+            if p.get("parent"):
+                children.setdefault(p["parent"], []).append(p["host"])
+        rows = [p for p in rows if not p.get("parent")][:limit]
         read = self.db.read_ids(username, [p["id"] for p in rows])
         items = [{"id": p["id"], "severity": p["severity"], "host": p["host"], "name": p["name"],
                   "clock": p["clock"], "r_clock": p["r_clock"], "ack_by": p.get("ack_by"),
                   "ack_clock": p.get("ack_clock"), "needs_ack": self.needs_ack(p["key"]),
-                  "read": p["id"] in read, "target": self.target(p["key"])} for p in rows]
+                  "read": p["id"] in read, "target": self.target(p["key"]),
+                  "affected": sorted(set(children.get(p["key"], []))) if p["key"].startswith("rca:") else None}
+                 for p in rows]
         return {"unread": sum(not i["read"] for i in items),
                 "unacknowledged": sum(i["needs_ack"] and not i["ack_by"] and not i["r_clock"] for i in items),
                 "items": items}
@@ -648,22 +647,39 @@ class Monitor:
 
         return problems
 
-    def sync_problems(self, demo, current, cfg, now):
+    def sync_problems(self, demo, current, cfg, now, parents=None):
+        """parents: {problem key: "rca:..." key}. A problem grouped under a root cause sends no alert of its own:
+        the one root-cause alert names all of them."""
+        parents = parents or {}
         opened = self.db.open_problems(demo)
         for key, (sev, host, text) in current.items():
-            if key not in opened:
+            parent = parents.get(key)
+            p = opened.get(key)
+            if p is None:
                 pid = self.db.add_problem(demo, key, sev, host, text, now)
+                if parent:
+                    self.db.set_parent(pid, parent)
                 self.reminded[pid] = now
-                self.notify_problem(cfg, key, host, text, now, None, problem_id=pid)
+                if not parent:
+                    self.notify_problem(cfg, key, host, text, now, None, problem_id=pid)
+            elif key.startswith("rca:") and (p["name"] != text or p["severity"] != sev):
+                self.db.set_problem_text(p["id"], sev, text)       # more / fewer devices affected
+            elif p.get("parent") != parent:
+                self.db.set_parent(p["id"], parent)
+                if not parent:      # no longer explained by a root cause but still a problem: announce it on its own
+                    self.notify_problem(cfg, key, p["host"], p["name"], now, None, problem_id=p["id"])
         for key, p in opened.items():
             if key not in current:
                 self.db.resolve_problem(p["id"], now)
-                self.notify_problem(cfg, key, p["host"], p["name"], now, now - p["clock"])
+                if not p.get("parent"):
+                    self.notify_problem(cfg, key, p["host"], p["name"], now, now - p["clock"])
 
     # ----- phone notifications -----
 
     @staticmethod
     def category(key):
+        if key.startswith("rca:"):
+            return "root_cause"
         if key.startswith("battery:"):
             return "battery"
         if key.startswith("svc:"):
@@ -689,7 +705,7 @@ class Monitor:
         if cat == "cable_cut":
             cat = "fiber_cut"
         defaults = {"device": True, "power": True, "fiber_cut": True, "fiber_high": True, "fiber_low": True,
-                    "ports": False, "temperature": True, "services": True, "speed": True, "prediction": True,
+                    "ports": False, "temperature": True, "services": True, "speed": True, "prediction": True, "root_cause": True,
                     "other": False}
         return cfg.get("alerts", {}).get("categories", {}).get(cat, defaults.get(cat, False))
 
@@ -709,7 +725,7 @@ class Monitor:
         # a whole site going dark (e.g. Erbil, Samarra) and the demo faults (fiber cut, overheat, failure) are always
         # pushed to the phone, even simulated / in demo mode, unless "simulated_site_alerts" is off in Settings
         site_dark = (self.needs_ack(key) or (dev and dev["id"] in self.sim.faults) or key in self.forced_keys
-                     or ":cable_cut:" in key) and \
+                     or ":cable_cut:" in key or key.startswith("rca:")) and \
             cfg.get("alerts", {}).get("simulated_site_alerts", True)
         site_dark = site_dark or key.startswith(("svc:", "speed:"))    # websites and internet speed are always real
         if site_dark and duration is None:
@@ -734,9 +750,15 @@ class Monitor:
                      "temperature": "🌡️ HIGH TEMPERATURE",
                      "services": "🌐 WEBSITE / SERVICE DOWN",
                      "speed": "🐢 INTERNET SPEED",
-                     "prediction": "🔮 FAULT PREDICTED"}.get(cat, "🔴 PROBLEM")
+                     "prediction": "🔮 FAULT PREDICTED",
+                     "root_cause": "🧭 ROOT CAUSE FOUND"}.get(cat, "🔴 PROBLEM")
             msg = f"{title}\n{where}\n{text}\n🕒 {when}"
-            if cat in ("fiber_cut", "cable_cut", "device"):
+            if cat == "root_cause":
+                info = self.rca_info.get(key, {})
+                names = info.get("names", [])
+                msg = (f"{title}\n{text}\n📍 Affected: " + ", ".join(names[:12])
+                       + (f" +{len(names) - 12}" if len(names) > 12 else "") + f"\n🕒 {when}")
+            if cat in ("fiber_cut", "cable_cut", "device", "root_cause"):
                 priority = "urgent"
             if cat in ("power", "battery"):
                 b = self.battery(host)
@@ -760,7 +782,8 @@ class Monitor:
                      "speed": "🟢 Internet speed OK",
                      "prediction": "🟢 Trend back to normal",
                      "fiber_high": "🟢 Fiber RX back to normal",
-                     "fiber_low": "🟢 Fiber RX back to normal"}.get(cat, "🟢 RESOLVED")
+                     "fiber_low": "🟢 Fiber RX back to normal",
+                     "root_cause": "🟢 Root cause fixed · devices are back"}.get(cat, "🟢 RESOLVED")
             msg = f"{title}\n{where}\nWas: {text}\n🕒 {when} · ⏱ lasted {fmt_duration(duration)}"
         alerts.notify(cfg, msg, priority=priority, action_url=action, force=site_dark)
 
@@ -824,7 +847,13 @@ class Monitor:
                 "show_sim_tag": cfg.get("show_sim_tag", True),
                 "last_poll": last_poll, "default_site": cfg.get("default_site", "Al-Nisour"),
                 "thresholds": cfg.get("thresholds", {}), "devices": devices,
-                "cables": builder.cables(cfg)}
+                "cables": builder.cables(cfg),
+                "technicians": self.tech.public(cfg, time.time()),
+                "risks": [{k: i[k] for k in ("device", "site", "cable", "risk", "level", "eta_hours", "kind",
+                                              "headline_en", "headline_ar")}
+                          for i in self.predictor.public() if i["risk"] >= 25],
+                # smart alerts: what most likely took several devices down at once (shown on the map)
+                "root_causes": [dict(v, key=k) for k, v in self.rca_info.items()]}
 
     def sites(self):
         """Every site with its current power source and how long it has been like that."""

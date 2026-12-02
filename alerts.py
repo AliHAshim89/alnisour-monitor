@@ -127,6 +127,13 @@ def notify_now(config, text):
 
 
 AR_MESSAGE = [   # phone messages in Arabic, when the program language is Arabic (longest phrases first)
+    ("🧭 ROOT CAUSE FOUND", "🧭 تم تحديد سبب العطل"), ("🟢 Root cause fixed · devices are back", "🟢 انحل سبب العطل · الأجهزة رجعت"),
+    ("Likely cause:", "السبب على الأغلب:"), ("📍 Affected:", "📍 الأجهزة المتأثرة:"),
+    (" is down, the devices behind it are cut off", " طافي، والأجهزة اللي وراه انقطعت"),
+    (" unreachable (its power or internet line)", " كله ما يوصل (الكهرباء أو خط الإنترنت)"), ("Whole site ", "الموقع "),
+    ("Power outage at", "انقطاع الكهرباء بموقع"), ("Fiber cable cut", "انقطاع كيبل الفايبر"),
+    ("LAN cable cut", "انقطاع كيبل LAN"), ("Power cable cut", "انقطاع كيبل الكهرباء"),
+    ("devices affected", "أجهزة متأثرة"), ("device affected", "جهاز متأثر"),
     ("🚨 SITE DOWN · RUNNING ON BATTERY", "🚨 الموقع طافي · يعمل على البطارية"), ("⏰ REMINDER · NOT ACKNOWLEDGED", "⏰ تذكير · لم يتم التأكيد"),
     ("🔴 Device DOWN", "🔴 جهاز طافي"), ("🟢 Device UP", "🟢 الجهاز رجع اشتغل"), ("🪫 BATTERY LOW", "🪫 البطارية منخفضة"),
     ("✂️ FIBER CUT", "✂️ قطع فايبر"), ("🟡 Fiber RX too high", "🟡 إشارة الفايبر عالية جداً"), ("🔴 Fiber RX too low", "🔴 إشارة الفايبر ضعيفة جداً"),

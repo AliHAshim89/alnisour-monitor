@@ -637,7 +637,8 @@ tr:hover td { background: color-mix(in srgb, var(--accent) 6%, transparent); }
 @media (min-width: 900px) { .top-tools { top: 14px; right: 78px; } .search { right: 228px; } }
 @media (max-width: 899px) and (min-width: 641px) { .top-tools { right: 70px; } .search { right: 218px; } }
 @media (max-width: 640px) { .top-tools { top: 10px; right: 60px; } .top-tools button { height: 40px; } .theme-toggle { width: 40px; }
-  .lang-toggle span { width: 32px; height: 30px; } .bell { width: 40px; height: 40px; } .search { right: 0; } }
+  .lang-toggle span { width: 32px; height: 30px; } .bell { width: 40px; height: 40px; } .search { right: 0; }
+  .logo .title span { display: block; } }   /* "Al-Nisour / Monitor" on two lines so the buttons never cover the name */
 /* segmented filters (All / Problems / Resolved, 6 h / 24 h / 7 d): one pill, same in both directions */
 .filter { display: inline-flex; gap: 4px; padding: 4px; border-radius: 12px; background: var(--panel-2); border: 1px solid var(--border); }
 .filter button, .filter button:first-child, .filter button:last-child { border: none; border-radius: 9px; background: transparent; padding: 6px 14px; font-weight: 600; }
@@ -867,3 +868,18 @@ td input[type=text], td input[type=password], td select { min-width: 130px; marg
   .nb-item small { display: none; }
 }.cable.s-idle .cable-line { stroke: var(--muted); opacity: .45; stroke-dasharray: 2 6; }
 .engine-ic { fill: var(--orange); vertical-align: -0.15em; }
+
+/* smart root-cause alerts */
+.rca-banner { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; padding: 8px 12px;
+  border: 1px solid var(--down); border-inline-start-width: 4px; border-radius: 8px; background: var(--down-bg); margin-bottom: 4px; }
+.rca-banner b { color: var(--down); }
+.rca-banner span { color: var(--muted, inherit); font-size: .92em; }
+.rca-mini { font-size: .85em; color: var(--down); margin: 4px 0; }
+.nb-map .node.rca-root .node-halo { stroke: var(--down); stroke-width: 5; stroke-dasharray: 6 4; animation: rca-spin 3s linear infinite; }
+.nb-map .node.rca-hit { opacity: .55; }
+.cable.rca-root .cable-line { stroke-width: 7; filter: drop-shadow(0 0 6px var(--down)); }
+@keyframes rca-spin { to { stroke-dashoffset: -40; } }
+.rca-row td { background: var(--down-bg); font-weight: 600; }
+.rca-child td { opacity: .75; font-size: .92em; }
+.link-btn.rca-toggle { background: none; border: 0; color: var(--accent); cursor: pointer; padding: 0 4px; font: inherit; font-size: .9em; }
+.bell-body .rca-list { display: block; font-size: .85em; opacity: .85; }

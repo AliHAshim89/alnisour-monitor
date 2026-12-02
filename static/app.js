@@ -124,7 +124,7 @@ const upText = (d) => d.reachable == null ? '<span class="muted">Unknown</span>'
 function renderDashboard() {
   const devs = devices();
   const up = devs.filter((d) => d.reachable).length;
-  const active = activeProblems;
+  const active = activeProblems.filter((p) => !p.parent);     // grouped under a root cause: counted once
   const counts = [5, 4, 3, 2].map((s) => [s, active.filter((p) => p.severity === s).length]);
   $("summary").innerHTML =
     `<div class="sum" style="border-top-color:var(--ok)"><div class="n">${up}</div><div class="l">Devices up</div></div>
@@ -140,17 +140,42 @@ function renderDashboard() {
 
   const now = Date.now() / 1000;
   const shown = problems.filter(problemMatches);
-  $("problems-body").innerHTML = shown.length ? shown.map((p) => `<tr>
+  // smart alerts: the problems caused by one root cause are listed under it (folded until clicked)
+  // (the same cause can happen again later: each alert goes under the occurrence that was open when it started)
+  const rcaRows = shown.filter((p) => p.key && p.key.startsWith("rca:"));
+  const kids = {}, grouped = new Set();
+  shown.forEach((p) => {
+    if (!p.parent) return;
+    const cands = rcaRows.filter((r) => r.key === p.parent);
+    if (!cands.length) return;
+    const owner = cands.reduce((a, r) => Math.abs(r.clock - p.clock) < Math.abs(a.clock - p.clock) ? r : a);
+    (kids[owner.id] = kids[owner.id] || []).push(p);
+    grouped.add(p.id);
+  });
+  const row = (p, child) => `<tr class="${child ? "rca-child" : p.key && p.key.startsWith("rca:") ? "rca-row" : ""}">
       <td>${fmtTime(p.clock)}</td>
       <td class="sev sev-${p.severity}">${SEVERITY[p.severity]}</td>
       <td>${p.r_clock ? fmtTime(p.r_clock) : ""}</td>
       <td class="${p.r_clock ? "st-resolved" : "st-problem"}">${p.r_clock ? "RESOLVED" : "PROBLEM"}</td>
-      <td>${esc(p.host)}</td>
-      <td class="problem-cell"><span class="dot sev-${p.severity}"></span>${esc(p.name)}</td>
+      <td>${child ? "↳ " : ""}${esc(p.host)}</td>
+      <td class="problem-cell"><span class="dot sev-${p.severity}"></span>${p.key && p.key.startsWith("rca:") ? "🧭 " : ""}${esc(p.name)}${
+        kids[p.id] && !child ? ` <button class="link-btn rca-toggle" data-rca="${p.id}">${openRca.has(String(p.id)) ? "▾" : "▸"} ${kids[p.id].length} related alerts</button>` : ""}</td>
       <td>${fmtDuration((p.r_clock || now) - p.clock)}</td>
-      <td>${ackCell(p)}</td></tr>`).join("")
+      <td>${ackCell(p)}</td></tr>`;
+  const top = shown.filter((p) => !grouped.has(p.id));
+  $("problems-body").innerHTML = top.length ? top.map((p) => row(p, false) +
+      (openRca.has(String(p.id)) ? (kids[p.id] || []).map((k) => row(k, true)).join("") : "")).join("")
     : '<tr><td colspan="8" class="empty">No problems</td></tr>';
 }
+
+// open / fold the alerts grouped under a root cause
+const openRca = new Set();
+document.addEventListener("click", (e) => {
+  const b = e.target.closest(".rca-toggle");
+  if (!b) return;
+  openRca.has(b.dataset.rca) ? openRca.delete(b.dataset.rca) : openRca.add(b.dataset.rca);
+  renderDashboard();
+});
 
 // ---------- Power ----------
 

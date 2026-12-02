@@ -54,7 +54,8 @@ $("pw-save").addEventListener("click", async () => {
 
 async function loadLogins() {
   const rows = await fetch("/api/logins").then((r) => (r.ok ? r.json() : []));
-  const where = (ip) => ip.startsWith("127.") ? "this PC" : ip.startsWith("100.") ? "Tailscale" : "local network";
+  const where = (ip) => ip.startsWith("127.") ? "this PC" : ip.startsWith("100.") ? "Tailscale"
+    : /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip) ? "local network" : "internet";
   $("logins-body").innerHTML = rows.length ? rows.map((l) => `<tr>
       <td>${fmtTime(l.clock)}</td><td>${esc(l.username)}</td>
       <td>${l.ok ? '<span class="up">Logged in</span>' : '<span class="down">Wrong password</span>'}</td>
@@ -397,7 +398,8 @@ function renderBell() {
     <div class="bell-item ${i.read ? "" : "unread"}" data-notif="${i.id}">
       <span class="bell-sev sev-${i.severity}"></span>
       <div class="bell-body">
-        <b>${esc(i.host)}: ${esc(i.name)}</b>
+        <b>${i.affected ? "🧭 " : ""}${esc(i.host)}: ${esc(i.name)}</b>
+        ${i.affected && i.affected.length ? `<span class="rca-list">${esc(t("Affected:"))} ${esc(i.affected.slice(0, 10).join("، "))}${i.affected.length > 10 ? " …" : ""}</span>` : ""}
         <span>${fmtTime(i.clock)} · ${i.r_clock ? '<span class="up">RESOLVED</span>' : '<span class="down">PROBLEM</span>'}
           ${i.ack_by ? ` · ✔ ${esc(i.ack_by)}` : ""}</span>
       </div>

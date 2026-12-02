@@ -601,7 +601,8 @@ def answer(question, ctx):
             f"  {d['name']} ({d['ip']}, {d['site']}) for {dur(d['since'])}" for d in down)
 
     if has("predict"):
-        return "\n".join(f"🔮 {p['device_name']}: {p['message']}" for p in ctx["predictions"]) or \
+        msg = "message_ar" if ctx.get("arabic") else "message"
+        return "\n".join(f"🔮 {p.get(msg) or p['message']}" for p in ctx["predictions"]) or \
             "No trend predicts a fault in the next hours ✅"
 
     if has("maintenance"):
@@ -738,7 +739,7 @@ def _ar_times(text):
 def answer_any_language(question, ctx):
     """Replies in the language of the question (Arabic or English)."""
     arabic = bool(re.search("[؀-ۿ]", question))
-    reply = answer(question, ctx)
+    reply = answer(question, dict(ctx, arabic=arabic))
     if arabic and reply.startswith("I answer from the live data."):
         reply = ("أجاوب من البيانات الحية. تكدر تسألني (بالعربي أو الإنجليزي)، مثلاً:\n"
                  + "\n".join(f"• {e}" for e in EXAMPLES_AR))

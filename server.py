@@ -41,6 +41,10 @@ monitor.face = face
 tunnel = Tunnel(BASE, monitor, monitor.config.get("web_port", 8080),
                 fixed_url=monitor.config.get("public_url") if cloud.ROLE == "server" else None)
 failed_logins = {}      # ip -> [times of wrong passwords], to stop password guessing from the internet
+# Windows takes file types from the registry, where .js is sometimes "text/plain": set the right ones here
+for _ext, _type in ((".js", "text/javascript"), (".css", "text/css"), (".json", "application/json"),
+                    (".svg", "image/svg+xml"), (".mp4", "video/mp4"), (".png", "image/png"), (".ico", "image/x-icon")):
+    mimetypes.add_type(_type, _ext)
 
 # files anyone can open without logging in (the login page needs them)
 PUBLIC = {"/login.html", "/style.css", "/logo-64.png", "/logo-128.png", "/logo-180.png", "/logo-192.png",
@@ -115,9 +119,26 @@ class Handler(BaseHTTPRequestHandler):
         c = SimpleCookie(self.headers.get("Cookie", ""))
         return c["session"].value if "session" in c else None
 
-    # ----- GET -----
+    def safely(self, handler):
+        """A bad value in a request (e.g. ?limit=abc) gets an error answer instead of a dropped connection."""
+        try:
+            handler()
+        except (ValueError, TypeError, KeyError, AttributeError) as e:
+            self.send_json({"error": f"bad request: {e}"}, 400)
+        except (ConnectionError, TimeoutError):
+            pass                # the browser went away
+        except Exception as e:
+            self.send_json({"error": f"server error: {e}"}, 500)
 
     def do_GET(self):
+        self.safely(self.handle_get)
+
+    def do_POST(self):
+        self.safely(self.handle_post)
+
+    # ----- GET -----
+
+    def handle_get(self):
         url = urllib.parse.urlparse(self.path)
         q = {k: v[0] for k, v in urllib.parse.parse_qs(url.query).items()}
         path = "/index.html" if url.path in ("", "/") else url.path
@@ -204,6 +225,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(monitor.services_status())
         if path == "/api/predictions":
             return self.send_json(monitor.predictions)
+        if path == "/api/risk":                  # failure prediction: risk score, time to failure, reasons (AR/EN)
+            return self.send_json({"updated": monitor.predictor.updated, "items": monitor.predictor.public()})
         if path == "/api/discover":
             st = dict(monitor.discovery.state)
             st["default_subnet"] = extras.local_subnet()
@@ -244,12 +267,14 @@ class Handler(BaseHTTPRequestHandler):
 
     # ----- POST -----
 
-    def do_POST(self):
+    def handle_post(self):
         url = urllib.parse.urlparse(self.path)
         length = int(self.headers.get("Content-Length", 0))
         try:
             data = json.loads(self.rfile.read(length) or b"{}")
         except ValueError:
+            return self.send_json({"error": "invalid JSON"}, 400)
+        if not isinstance(data, dict):
             return self.send_json({"error": "invalid JSON"}, 400)
 
         if url.path == "/api/login":
@@ -268,6 +293,8 @@ class Handler(BaseHTTPRequestHandler):
             failed_logins.pop(ip, None)
             # Lax: still logged in when the link is opened from a notification; Max-Age: "Remember me" (30 days)
             cookie = f"session={token}; HttpOnly; SameSite=Lax; Path=/; Max-Age={int(life)}"
+            if cloud.ROLE == "server":      # the website is always https: the cookie never travels unencrypted
+                cookie += "; Secure"
             return self.send_json({"ok": True}, headers={"Set-Cookie": cookie})
         if url.path == "/api/logout":
             auth.logout(self.token())
@@ -476,6 +503,16 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/api/map":
             db.save_map_positions(data.get("positions", {}))
             return self.send_json({"ok": True})
+        if url.path == "/api/technician":       # {"target": "cable:<id>" | "device:<id>"} sends one; {"auto": bool}
+            if "auto" in data:
+                cfg = monitor.load_config()
+                cfg.setdefault("technician", {})["auto"] = bool(data["auto"])
+                monitor.save_config(cfg)
+                monitor.config = cfg
+                db.audit(user["username"], "automatic technician " + ("on" if data["auto"] else "off"))
+                return self.send_json({"ok": True})
+            job, err = monitor.tech.dispatch(str(data.get("target", "")), user["username"], time.time())
+            return self.send_json({"ok": bool(job), "error": err, "job": job})
         if url.path == "/api/builder":          # network builder on the map: devices, cables, cut / repair
             cfg = monitor.load_config()
             reply, detail = builder.handle(cfg, data)
@@ -578,8 +615,13 @@ class Handler(BaseHTTPRequestHandler):
     def client_ip(self):
         """The visitor's address; through the Cloudflare tunnel it comes in a header."""
         ip = self.client_address[0]
-        if cloud.ROLE == "server" and self.headers.get("X-Forwarded-For"):   # website: behind its proxy
-            return self.headers["X-Forwarded-For"].split(",")[0].strip()
+        if cloud.ROLE == "server":      # website: behind Cloudflare + Render's proxy
+            # CF-Connecting-IP is set by Cloudflare itself; the first X-Forwarded-For entry can be typed by
+            # the visitor, which would let a password guesser dodge the 5-tries lock with a new fake address each time
+            if self.headers.get("CF-Connecting-IP"):
+                return self.headers["CF-Connecting-IP"].strip()
+            if self.headers.get("X-Forwarded-For"):
+                return self.headers["X-Forwarded-For"].split(",")[0].strip()
         if ip.startswith("127.") and self.headers.get("CF-Connecting-IP"):
             return self.headers["CF-Connecting-IP"]
         return ip
@@ -615,6 +657,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-cache")
+        self.send_header("X-Frame-Options", "SAMEORIGIN")      # other websites cannot show the app inside theirs
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "same-origin")
         self.end_headers()
         self.wfile.write(body)
 
